@@ -1,0 +1,4 @@
+# written by the Herdr app itself
+jsconfig.json
+*.d.ts
+*.tmp

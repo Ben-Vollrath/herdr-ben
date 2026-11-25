@@ -1,0 +1,3 @@
+# Keep Unix line endings: the shell scripts (tap.sh, setup.sh, install.sh) break with CRLF.
+* text=auto eol=lf
+*.png binary
