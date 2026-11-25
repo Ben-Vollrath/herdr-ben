@@ -240,13 +240,16 @@ const READ = [
   'size="$(wc -c < "$1" | tr -d " ")" || exit 3',
   '[ -n "$size" ] || exit 3',
   'printf "%s\\n" "$size"',
-  'tail -c +"$2" "$1" | head -c "$3"',
+  // herdr-ben (Windows): one dd instead of `tail | head`. When head closed the pipe
+  // early, the leftover tail jammed Herdr's next exec for good (no timeout either).
+  'dd if="$1" bs=65536 iflag=skip_bytes,count_bytes skip="$(($2 - 1))" count="$3" 2>/dev/null',
 ].join("\n");
 
+// Byte length of the line at offset $2, newline included; exit 4 while it has no
+// newline yet. Same rule as above: no pipe a reader closes early (awk reads to the end).
 const LINE_END = [
-  'n="$(tail -c +"$2" "$1" | head -n 1 | wc -c | tr -d " ")" || exit 3',
-  '[ -n "$n" ] && [ "$n" -gt 0 ] || exit 3',
-  '[ "$(tail -c +"$(($2 + n - 1))" "$1" | head -c 1 | wc -l | tr -d " ")" = 1 ] || exit 4',
+  'n="$(dd if="$1" bs=65536 iflag=skip_bytes skip="$(($2 - 1))" 2>/dev/null | LC_ALL=C awk \'NR == 1 { n = length($0); nl = (RT == "\\n") } END { if (nl) print n + 1 }\')"',
+  '[ -n "$n" ] || exit 4',
   'printf "%s\\n" "$n"',
 ].join("\n");
 

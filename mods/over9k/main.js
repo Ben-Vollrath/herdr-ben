@@ -13,9 +13,21 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, agents, terminals, setAgentOrder, run, openOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, watchFolder, window, layout, notify, focused, nextCommand } from "herdr";
+import { spaces as herdrSpaces, machines, panes as herdrPanes, agents, terminals as herdrTerminals, setAgentOrder, run, openOverlay, exec, hc, home as herdrHome, appHome, readTextFile, theme, shared, setShared, watchFolder, window, layout, notify, focused, nextCommand } from "herdr";
 import { plan, asks, plural } from "./close-plan.js";
 import { codexTitle, agentTask, isCodex, sentenceCase } from "./agent-name.js";
+
+// herdr-ben (Windows): this mod compares folders with "/" only, but Herdr
+// mixes C:\… (home, a pane's live folder, spaces made by Herdr) and C:/…
+// (spaces from over9k-new-menu, git, hc). So a terminal in a space's folder
+// missed its space and got a second row of the same name. Here, every local
+// folder read from Herdr is C:/… ; elsewhere (no drive letter) nothing changes.
+const WIN = /^[A-Za-z]:/.test(herdrHome());
+const slash = (d) => (WIN && typeof d === "string" ? d.replace(/\\/g, "/") : d);
+const home = () => slash(herdrHome());
+const spaces = () => (WIN ? herdrSpaces().map((s) => (s.machine ? s : { ...s, folder: slash(s.folder) })) : herdrSpaces());
+const panes = () => (WIN ? herdrPanes().map((p) => ({ ...p, cwd: slash(p.cwd) })) : herdrPanes());
+const terminals = () => (WIN ? herdrTerminals().map((k) => ({ ...k, cwd: slash(k.cwd) })) : herdrTerminals());
 
 // Python 3 runs as "python3", else "python" (as on Windows): found once.
 let PY = null;
@@ -1057,7 +1069,7 @@ export default class Spaces extends View {
   // started, and its session says where it is (claude-info.py). Only a linked
   // worktree is taken from there: a shell command's folder comes and goes.
   worksIn(address, cwd) {
-    const said = (this.info[address]?.cwd ?? "").replace(/\/+$/, "");
+    const said = slash(this.info[address]?.cwd ?? "").replace(/\/+$/, "");
     if (!said || said === cwd) return cwd;
     if (!this.tops.has(said)) this.wantTops?.add(said);
     return this.wts.has(this.tops.get(said)) ? said : cwd;

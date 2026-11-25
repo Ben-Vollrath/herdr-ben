@@ -89,10 +89,22 @@ const ownModel = (key, x) => !x.model || (key === "claude" && /^claude-/.test(x.
 
 // Model families with a logo of their own (as in over9k).
 const FAMILY = [{ match: /qwen/i, icon: "mods/over9k-new-menu/qwen.svg", color: "#6f69f7" }];
-const norm = (url) => (url ?? "").replace(/\/+$/, "");
+const norm = (url) => (url ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+
+// herdr-ben (Windows): Herdr's exec can't find "sh" there (Git's isn't on the
+// Windows PATH), so Add spaces (Select manually, Scan) found nothing. On this
+// computer, scripts run in Git's sh with HOME set from Herdr's home(); paths
+// they print (/c/…, or C:\\… from Claude's JSON) come back as C:/… (fwd).
+const WIN = /^[A-Za-z]:/.test(home());
+const GIT_SH = "C:/Program Files/Git/bin/sh.exe";
+const fwd = (p) => String(p ?? "").replace(/\\+/g, "/").replace(/^\/([a-z])(?=\/|$)|^([a-z]):/i, (_m, a, b) => `${(a ?? b).toUpperCase()}:`);
+const HOME = fwd(home());
+const sh = (script, args = [], opts = {}) => (WIN && !opts.on)
+  ? exec(GIT_SH, ["-c", `HOME="$(cygpath -u '${HOME.replace(/'/g, `'\\''`)}')"; export HOME\n${script}`, "sh", ...args], opts)
+  : exec("sh", ["-c", script, "sh", ...args], opts);
 const hasMod = (node, mod) => Boolean(node) && (node.content?.mod === mod || (node.children ?? []).some((c) => hasMod(c, mod)));
 // The folder a path is in, short enough to sit beside its name ("…" in front).
-const where = (path) => { const p = path.replace(home(), "~").split("/").slice(0, -1).join("/"); return p.length > 30 ? `\u2026${p.slice(-29)}` : p; };
+const where = (path) => { const p = path.replace(HOME, "~").split("/").slice(0, -1).join("/"); return p.length > 30 ? `\u2026${p.slice(-29)}` : p; };
 
 // A folder's space, here or on another computer (machine): each folder keeps
 // one (Herdr's space.new always makes another). Open shows it, or makes it when
@@ -122,10 +134,7 @@ const ago = (secs) => {
 
 const FOLDERS = `{
   find "$HOME" -maxdepth 3 \\( -path "$HOME/.*" -o -name node_modules \\) -prune -o -name .git -print 2>/dev/null | sed 's#/[^/]*$##'
-  for d in "$HOME"/.claude/projects/*/; do
-    f=$(ls -t "$d"*.jsonl 2>/dev/null | head -n 1); [ -n "$f" ] || continue
-    grep -m 1 -o '"cwd":"[^"]*"' "$f" | cut -d '"' -f 4
-  done
+  grep -m 1 -h -o '"cwd":"[^"]*"' "$HOME"/.claude/projects/*/*.jsonl 2>/dev/null | cut -d '"' -f 4
 } | while read -r d; do [ -d "$d" ] && echo "$d"; done | sort -u`;
 
 // Git and agent folders not in the sidebar: never listed, or unpinned by hand.
@@ -134,16 +143,16 @@ const FOLDERS = `{
 // (shared "projects.on" and "projects.autoOn", kept by over9k).
 async function scanFolders(machine = null) {
   const on = machine ? { on: machine } : {};
-  const r = await exec("sh", ["-c", FOLDERS], on).catch(() => null);
-  const h = machine ? ((await exec("sh", ["-c", 'printf %s "$HOME"'], on).catch(() => null))?.stdout ?? "") : home();
+  const r = await sh(FOLDERS, [], { ...on, timeout: 120000 }).catch(() => null);
+  const h = machine ? ((await exec("sh", ["-c", 'printf %s "$HOME"'], on).catch(() => null))?.stdout ?? "") : HOME;
   const mine = machine ? shared("projects.on")?.[machine] ?? {} : null;
   // The Projects folder itself (over9k's, shared) only holds spaces.
-  const code = new Set(machine ? [(shared("over9k.remoteLocations")?.[machine]?.projects ?? "~/Code").replace(/^~(?=\/|$)/, h)] : shared("projects.codeFolders") ?? [`${home()}/Code`]);
+  const code = new Set((machine ? [(shared("over9k.remoteLocations")?.[machine]?.projects ?? "~/Code").replace(/^~(?=\/|$)/, h)] : shared("projects.codeFolders") ?? [`${HOME}/Code`]).map(norm));
   const listed = new Set([
-    ...(machine ? [...(shared("projects.autoOn")?.[machine] ?? []).filter(d => !(mine.hidden ?? []).includes(d)), ...(mine.pinned ?? [])] : shared("projects.listed") ?? []),
+    ...(machine ? [...(shared("projects.autoOn")?.[machine] ?? []).filter(d => !(mine.hidden ?? []).includes(d)), ...(mine.pinned ?? [])] : shared("projects.listed") ?? []).map(norm),
     ...spaces().filter(s => (s.machine ?? null) === machine).map(s => norm(s.folder))]);
-  const off = new Set(machine ? [...(mine.hidden ?? []), ...(mine.unpinned ?? [])] : [...(shared("projects.hidden") ?? []), ...(shared("projects.unpinned") ?? [])]);
-  return (r?.stdout ?? "").split("\n").filter(Boolean)
+  const off = new Set((machine ? [...(mine.hidden ?? []), ...(mine.unpinned ?? [])] : [...(shared("projects.hidden") ?? []), ...(shared("projects.unpinned") ?? [])]).map(norm));
+  return [...new Set((r?.stdout ?? "").split("\n").map((d) => (machine ? d : fwd(d).replace(/\r$/, ""))).filter(Boolean))].sort((a, b) => a.localeCompare(b))
     .filter((d) => d !== h && !code.has(d) && !d.startsWith("/tmp/") && !listed.has(d))
     .map((d) => ({ dir: d, unpinned: off.has(d) }));
 }
@@ -403,9 +412,9 @@ export default class NewMenu extends View {
     this.browse = { dir, full: null, subs: null };
     cx.notify();
     cx.spawn(async (cx) => {
-      const r = await exec("sh", ["-c", SUBFOLDERS, "sh", dir], this.machine ? { on: this.machine } : {}).catch(() => null);
+      const r = await sh(SUBFOLDERS, [this.machine ? dir : fwd(dir)], this.machine ? { on: this.machine } : {}).catch(() => null);
       if (this.browse?.dir !== dir) return; // moved on meanwhile
-      const lines = (r?.stdout ?? "").split("\n").filter(Boolean);
+      const lines = (r?.stdout ?? "").split("\n").map((d) => (this.machine ? d : fwd(d).replace(/\r$/, ""))).filter(Boolean);
       this.browse = { dir, full: r?.code === 0 ? lines[0] : null, subs: r?.code === 0 ? lines.slice(1) : [] };
       cx.notify();
     });
@@ -477,7 +486,7 @@ export default class NewMenu extends View {
       .when(Boolean(up), (el) => el.child(nav("add-up", "chevron-left", "Up", (cx) => this.browseTo(up, cx))))
       // The folder itself (not a row: its Open and Pin by its name), then what's in it.
       .when(Boolean(b.full), (el) => el.child(h_flex().h(31).px(9).gap(6).items_center().flex_none()
-        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`This folder: ${b.full === home() ? "~" : b.full.split("/").pop() || "/"}`))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`This folder: ${norm(b.full) === norm(HOME) ? "~" : b.full.split("/").pop() || "/"}`))
         .child(this.openButton("add-this-open", b.full))
         .child(this.pinButton("add-this-pin", [b.full]))))
       .when(b.subs === null, (el) => el.child(div().px(9).py(6).text_color(t.dim).child("Looking\u2026")))

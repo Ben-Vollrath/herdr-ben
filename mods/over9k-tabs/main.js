@@ -2,7 +2,7 @@
 // over9k-close / over9k-menu (terminals and agents, not tabs).
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, panes, agents, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { spaces, panes, agents, run, openOverlay, theme, window, shared, setShared, layout, settings } from "herdr";
 import { plan, asks } from "./close-plan.js";
 import { agentTask } from "./agent-name.js";
 
@@ -28,6 +28,11 @@ function find(node, id) {
 export default class Tabs extends View {
   init() {
     this.pressed = null;
+    // herdr-ben: the Issues panel (mod issues, from jankeesvw/herdr-issues) gets
+    // its button here, beside Files and Changes, when the layout has its block.
+    // Herdr's tabs remember a space's side panel only if it's in workspace.panels.
+    const panels = shared("workspace.panels") ?? ["files", "changes"];
+    if (find(layout(), "issues") && !panels.includes("issues")) setShared("workspace.panels", [...panels, "issues"]);
   }
 
   // Double-click: a tab that's one agent renames its conversation, as the
@@ -106,6 +111,7 @@ export default class Tabs extends View {
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .when(enabled.includes("issues") && Boolean(find(root, "issues")), el => el.child(panelButton("issues", "Issues", "mods/over9k-tabs/issue.svg")))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/over9k-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/over9k-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/over9k-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

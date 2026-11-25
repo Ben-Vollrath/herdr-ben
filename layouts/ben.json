@@ -39,16 +39,6 @@
           ]
         },
         {
-          "id": "usage",
-          "type": "block",
-          "content": {
-            "mod": "over9k-usage"
-          },
-          "size": {
-            "px": 150
-          }
-        },
-        {
           "id": "claude-usage",
           "type": "block",
           "size": {
@@ -148,6 +138,13 @@
                       "type": "block",
                       "content": {
                         "mod": "changes"
+                      }
+                    },
+                    {
+                      "id": "issues",
+                      "type": "block",
+                      "content": {
+                        "mod": "issues"
                       }
                     }
                   ],
