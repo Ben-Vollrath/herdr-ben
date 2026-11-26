@@ -657,8 +657,8 @@ export class Agents {
     const when = this.since(a);
     // An agent on another machine (`vps/t7`) says which.
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
-    // herdr-ben: the session's own PR (set by the lists view; none elsewhere).
-    const pr = this.prFor?.(a.pane, t) ?? null;
+    // herdr-ben: the PRs this session created (set by the lists view; none elsewhere).
+    const pr = this.prFor?.(a, t) ?? null;
     // herdr-ben: a Claude session's plan (set by the lists view): its card on hover, and
     // "done/total" in place of the duration while it is unfinished.
     const plan = this.plans?.for(a) ?? null;
@@ -735,7 +735,6 @@ export class Agents {
       ? { icon: head.icon, tint: !head.color }
       : { icon: icons[mods[0]?.mod], tint: true };
     const pic = icon(l?.program, 16, t.dim) ?? icon(pub, 16, t.dim);
-    const pr = this.prFor?.(l?.pane, t) ?? null;
     // herdr-ben: Over9k's session menu on a terminal tab, and an x while hovered.
     const hoverKey = `tab:${tab.id}`;
     const hovered = this.hovered === hoverKey;
@@ -775,7 +774,6 @@ export class Agents {
           .child(div().min_w(0).truncate().text_color(lit ? t.foreground : t.muted).child(name))
           .when(Boolean(prog) && prog !== name, (el) => el.child(this.programName(prog, t))),
       )
-      .when(Boolean(pr), (el) => el.child(pr))
       .when(hovered, (el) =>
         el.child(rowButton(`close-tab-${tab.id}`, CLOSE_ICON, 11, "Close", t, (cx) => {
           this.hovered = null;

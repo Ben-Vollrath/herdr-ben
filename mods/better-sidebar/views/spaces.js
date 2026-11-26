@@ -175,17 +175,12 @@ export class Spaces {
           this.git[prPlaceKey(s.machine, folder)]?.branch,
       };
     });
-    // herdr-ben: under the lists view each session shows its own checkout's PR, so every
-    // terminal's folder (with the branch Herdr reports for it) is a place too. A session in
-    // its space's folder is the same place: no extra lookup.
-    if (this.under) {
-      const spaceOfTab = new Map(sp.flatMap((s) => (s.tabs ?? []).map((tab) => [tab.id, s])));
-      for (const p of ps) {
-        const s = spaceOfTab.get(p.tab);
-        if (s && p.terminal && p.cwd && p.branch) places.unshift({ folder: p.cwd, machine: s.machine, branch: p.branch });
-      }
+    // herdr-ben: under the lists view no space row shows a PR; each session shows the PRs it
+    // created (views/own-prs.js), read by number. So the folder lookups run only without it.
+    if (this.settings.pull_request_status) {
+      if (!this.under) this.prObserver.refresh(places, cx);
+      this.ownPRs?.refresh(cx);
     }
-    if (this.settings.pull_request_status) this.prObserver.refresh(places, cx);
     const due = this.due(now, sp, ps);
     if (due.size) this.refreshGit(due, cx);
     if (sp.some((s) => !this.shown.has(s.id))) cx.notify();
@@ -931,21 +926,6 @@ export class Spaces {
         cx.open_url(url);
       })
       .child(status.ready ? `#${pr.number} ✓` : `#${pr.number}`);
-  }
-
-  // herdr-ben: the PR of one session (its pane's folder and branch), for the lists view.
-  paneBadge(paneId, t) {
-    if (!paneId || !this.settings.pull_request_status) return null;
-    // The render's one snapshot of spaces and panes, with lookups built once per frame.
-    const f = this.renderFrame ?? { sp: spaces(), ps: panes() };
-    f.paneById ??= new Map(f.ps.map((p) => [p.pane, p]));
-    f.spaceByTab ??= new Map(f.sp.flatMap((s) => (s.tabs ?? []).map((tab) => [tab.id, s])));
-    const pane = f.paneById.get(paneId);
-    if (!pane?.cwd || !pane.branch) return null;
-    const space = f.spaceByTab.get(pane.tab);
-    const status = this.prObserver.entries.get(prPlaceKey(space?.machine, pane.cwd));
-    if (!status || status.branch !== pane.branch || !status.prs?.length) return null;
-    return this.prBadgeFor({ id: `pane-${paneId}` }, status.prs, t);
   }
 
   prBadge(w, t, compact = false) {

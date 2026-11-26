@@ -27,6 +27,23 @@ export function prAppearance(pr, colors) {
   return open(colors.ansi2, "Open");
 }
 
+// herdr-ben: how urgent a PR is, for one badge over several PRs: the most urgent leads.
+const URGENCY = {
+  Conflicts: 0,
+  "Checks failed": 0,
+  "Changes requested": 1,
+  Open: 2,
+  "Ready to merge": 3,
+  Draft: 4,
+  Merged: 5,
+  Closed: 5,
+};
+export const prUrgency = (pr) => URGENCY[prAppearance(pr, {}).label] ?? 2;
+/** Most urgent first; the same urgency, the latest change first. */
+export const byUrgency = (a, b) =>
+  prUrgency(a) - prUrgency(b) || (b.updatedAt ?? "").localeCompare(a.updatedAt ?? "");
+export const ownKey = (repository, number) => `${repository.toLowerCase()}#${number}`;
+
 /** Only github.com remotes are supported. Never pass an arbitrary remote URL to gh. */
 export function githubRepository(url) {
   return /^(?:https?:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(
@@ -45,6 +62,46 @@ export class PRStatusObserver {
     this.checked = new Map(); // Checkout key -> last attempt time and branch.
     this.entries = new Map(); // Checkout key -> last published PRs or error.
     this.cache = new Map(); // gh argument list -> short-lived response cache.
+    // herdr-ben: PRs a session created (views/own-prs.js), looked up by number, no Git.
+    this.owned = new Map(); // ownKey -> {repository, number}
+    this.ownedChecked = new Map(); // ownKey -> last attempt time
+    this.ownedEntries = new Map(); // ownKey -> last PR read
+  }
+
+  // herdr-ben: keeps `ownedEntries` current for these PRs: each read with `gh pr view` at most
+  // once per PR_POLL_MS, a merged or closed one never again. Shares `busy` with refresh(), so
+  // gh runs one call at a time; a turn missed while busy comes on the next call.
+  refreshOwned(list, cx) {
+    this.owned = new Map(list.map((p) => [ownKey(p.repository, p.number), p]));
+    for (const key of [...this.ownedEntries.keys()]) if (!this.owned.has(key)) this.ownedEntries.delete(key);
+    for (const key of [...this.ownedChecked.keys()]) if (!this.owned.has(key)) this.ownedChecked.delete(key);
+    if (this.busy) return;
+    const now = Date.now();
+    const due = [...this.owned].filter(([key]) => {
+      const state = this.ownedEntries.get(key)?.state;
+      if (state === "MERGED" || state === "CLOSED") return false;
+      const at = this.ownedChecked.get(key);
+      return at === undefined || now - at >= PR_POLL_MS;
+    });
+    if (!due.length) return;
+    this.busy = true;
+    cx.spawn(async (cx) => {
+      try {
+        for (const [key, p] of due) {
+          if (!this.owned.has(key)) continue;
+          this.ownedChecked.set(key, Date.now());
+          try {
+            const pr = await this.query(["pr", "view", String(p.number), "--repo", p.repository, "--json", PR_FIELDS]);
+            if (this.owned.has(key)) this.ownedEntries.set(key, { ...pr, repository: p.repository });
+          } catch {
+            // Keep the last reading; tried again after PR_POLL_MS.
+          }
+          cx.notify();
+        }
+      } finally {
+        this.busy = false;
+      }
+    });
   }
 
   refresh(places, cx) {

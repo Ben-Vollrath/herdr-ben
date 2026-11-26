@@ -168,6 +168,16 @@ export class Plans {
     return { tasks, done, total: tasks.length };
   }
 
+  // herdr-ben: the Claude session running in a local terminal, or null (not known yet: asked).
+  session(address) {
+    if (checking() || !this.mapDir || !address || !ADDRESS.test(address)) return null;
+    if (!this.asked.has(address)) {
+      this.readSession(address);
+      return null;
+    }
+    return this.sessionOf.get(address) ?? null;
+  }
+
   // Open and close by hand (a HoverCard's own box around its trigger doesn't take the row's
   // width): open after the pointer rests OPEN_DELAY ms on the row; close CLOSE_DELAY ms after
   // it left both the row and the card. Once open, the steps come in one after another.

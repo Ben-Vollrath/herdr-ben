@@ -9,6 +9,7 @@ import { TEXT, Badge, Rail } from "./ui.js";
 import { Quick } from "./quick.js";
 import { closeAsk } from "./session-actions.js";
 import { Plans } from "./plan.js";
+import { OwnPRs } from "./own-prs.js";
 
 const TABS = ["spaces", "agents"];
 
@@ -18,11 +19,15 @@ export class Lists {
     this.spaces.init(props, cx);
     this.agents = new Agents();
     this.agents.init(props, cx);
-    // herdr-ben: session rows show their own PR, from the spaces view's lookups.
-    this.agents.prFor = (paneId, t) => this.spaces.paneBadge(paneId, t);
     // herdr-ben: hovering a Claude session shows its plan (views/plan.js).
     this.agents.plans = new Plans();
     this.agents.plans.load(cx);
+    // herdr-ben: session rows show the PRs they created (views/own-prs.js), read by the
+    // spaces view's PR observer.
+    this.ownPRs = new OwnPRs(this.agents.plans, this.spaces.prObserver);
+    this.ownPRs.load(cx);
+    this.spaces.ownPRs = this.ownPRs;
+    this.agents.prFor = (a, t) => (this.spaces.settings.pull_request_status ? this.ownPRs.badge(a, t) : null);
     // herdr-ben: Quick access at the bottom; the spaces view stars spaces into it.
     this.quick = new Quick();
     this.spaces.quick = this.quick;
