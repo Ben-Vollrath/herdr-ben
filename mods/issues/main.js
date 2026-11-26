@@ -2,7 +2,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, panes, focused, exec, hc, run, layout, theme, openOverlay, closeOverlay, notify, props, appHome, shared, setShared } from "herdr";
 import * as fs from "fs/promises";
-import { Viewer, FIELDS, copyMenu } from "./viewer.js";
+import { Viewer, FIELDS, copyMenu, labelChip, avatar, ago, stamp, login, shown } from "./viewer.js";
 import { icons, icon } from "./icons.js";
 
 // Where the focused pane is, as the Changes panel finds it. A focused mod pane
@@ -297,16 +297,40 @@ export default class Issues extends View {
     const q = this.query.trim().toLowerCase();
     return this.issues().filter((i) => i.state === this.state
       && (!this.mine || i.assignees.some((a) => a.login === this.me))
-      && (!q || `#${i.number} ${i.title}`.toLowerCase().includes(q))).sort(SORTS[sort()].by);
+      && (!q || `#${i.number} ${i.title} ${i.labels.map((l) => l.name).join(" ")}`.toLowerCase().includes(q))).sort(SORTS[sort()].by);
   }
 
-  row(i, t, where = "issue") {
-    const closed = i.state && i.state !== "OPEN";
-    return h_flex().id(`${where}-${i.number}`).flex_none().px(10).py(6).gap(8).items_start().rounded(7).cursor_pointer()
+  // herdr-ben: under the title its labels, then opened (when, by whom), last
+  // updated (any comment, label or edit), the comment count and the assignees;
+  // the dates show the exact time on hover. A mentioned issue gets them from the
+  // list's copy when there is one.
+  row(i, t, cx, where = "issue") {
+    if (where !== "issue") i = this.issues().find((x) => x.number === i.number) ?? i;
+    const closed = i.state && i.state !== "OPEN", key = `${where}-${i.number}`;
+    return h_flex().id(key).flex_none().px(10).py(6).gap(8).items_start().rounded(7).cursor_pointer()
       .hover((s) => s.bg(t.hover)).on_click(() => this.open(i.number))
       .on_mouse_down("right", () => copyMenu({ repo: this.repo, number: i.number, title: i.title, url: i.url }, "pointer"))
       .child(div().flex_none().w(40).text_color(closed ? t.ansi5 : t.dim).child(`#${i.number}`))
-      .child(div().flex_1().min_w(0).text_color(closed && where !== "issue" ? t.muted : t.foreground).child(i.title));
+      .child(v_flex().flex_1().min_w(0).gap(4)
+        .child(div().text_color(closed && where !== "issue" ? t.muted : t.foreground).child(i.title))
+        .when(i.labels?.length > 0, (e) => e.child(h_flex().gap(4).flex_wrap().children(i.labels.map((l) => labelChip(l, t, true)))))
+        .when(Boolean(i.createdAt), (e) => e.child(this.meta(key, i, t, cx))));
+  }
+
+  meta(key, i, t, cx) {
+    const date = (id, label, iso) => div().id(`${key}-${id}`).tooltip(`${label[0].toUpperCase()}${label.slice(1)} ${stamp(iso)}`).child(`${label} ${ago(iso)}`);
+    const comments = i.comments?.length ?? 0, people = i.assignees ?? [];
+    return h_flex().gap(8).items_center().text_size(11).text_color(t.dim)
+      .child(h_flex().flex_1().min_w(0).gap_x(4).flex_wrap()
+        .child(date("opened", "opened", i.createdAt))
+        .child(div().child(`by ${shown(login(i.author))}`))
+        .when(Boolean(i.updatedAt) && i.updatedAt !== i.createdAt, (e) => e.child(div().child("·")).child(date("updated", "updated", i.updatedAt))))
+      .when(comments > 0, (e) => e.child(h_flex().id(`${key}-comments`).flex_none().gap(3).items_center()
+        .tooltip(`${comments}${comments >= 100 ? "+" : ""} comment${comments === 1 ? "" : "s"}`)
+        .child(div().size(12).when(this.icons, (e) => e.child(svg(icon("comment")).size(12).text_color(t.dim))))
+        .child(String(comments))))
+      .when(people.length > 0, (e) => e.child(h_flex().flex_none().gap(2)
+        .children(people.slice(0, 3).map((a) => div().id(`${key}-who-${a.login}`).tooltip(`Assigned to ${a.login}`).child(avatar(a.login, null, 16, t, cx))))));
   }
 
   heading(label, t) {
@@ -399,9 +423,9 @@ export default class Issues extends View {
       .child(v_flex().id("issues-list").flex_1().min_h(0).overflow_y_scrollbar().p(6).gap(1)
         .when(Boolean(this.error) && list.length > 0, (e) => e.child(div().px(10).py(4).text_size(11).text_color(t.ansi1).child(this.error)))
         .when(this.mentioned.length > 0, (e) => e.child(this.heading("In this terminal", t))
-          .children(this.mentioned.map((i) => this.row(i, t, "mentioned")))
+          .children(this.mentioned.map((i) => this.row(i, t, cx, "mentioned")))
           .child(this.heading(`${this.state === "OPEN" ? "Open" : "Closed"} issues${this.mine ? " assigned to you" : ""}`, t)))
-        .children(list.map((i) => this.row(i, t)))
+        .children(list.map((i) => this.row(i, t, cx)))
         .when(!list.length, (e) => e.child(div().px(16).py(28).text_size(12).text_center().text_color(this.error ? t.ansi1 : t.dim).child(empty))));
   }
 }

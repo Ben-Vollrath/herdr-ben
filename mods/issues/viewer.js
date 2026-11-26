@@ -27,6 +27,12 @@ export function ago(iso) {
   return `on ${MONTHS[d.getMonth()]} ${d.getDate()}${year}`;
 }
 
+// herdr-ben: the exact local date and time, for a hover: "Nov 26, 2026, 14:03".
+export function stamp(iso) {
+  const d = new Date(iso), pad = (n) => String(n).padStart(2, "0");
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function openUrl(url) {
   // Windows has neither xdg-open nor open: explorer opens a link in the default
   // browser and a file in its app, given the path with backslashes.
@@ -45,8 +51,8 @@ function linkify(markdown, repo) {
 }
 
 // gh says app/name for apps, the REST API name[bot]; GitHub shows the name with a bot badge.
-const login = (user) => user?.login ?? "ghost";
-const shown = (name) => name.replace(/^app\//, "").replace(/\[bot\]$/, "");
+export const login = (user) => user?.login ?? "ghost";
+export const shown = (name) => name.replace(/^app\//, "").replace(/\[bot\]$/, "");
 const bot = (name) => /^app\/|\[bot\]$/.test(name);
 
 function reactions(r) {
@@ -102,11 +108,25 @@ export function copyMenu({ repo, number, title, url }, at) {
 }
 
 // A label as GitHub tints it: its color faint behind, its color as text unless too dark to read.
-export function labelChip(l, t) {
+// herdr-ben: small, for the panel's list.
+export function labelChip(l, t, small = false) {
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(l.color.slice(i, i + 2), 16));
   const light = (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.35;
-  return div().h(20).px(7).flex_none().flex().items_center().rounded(10).border_1().border_color(`#${l.color}66`).bg(`#${l.color}2e`)
-    .text_size(12).font_semibold().text_color(light ? `#${l.color}` : t.foreground).child(l.name);
+  return div().h(small ? 16 : 20).px(small ? 6 : 7).flex_none().flex().items_center().rounded(small ? 8 : 10).border_1().border_color(`#${l.color}66`).bg(`#${l.color}2e`)
+    .text_size(small ? 11 : 12).font_semibold().text_color(light ? `#${l.color}` : t.foreground).child(l.name);
+}
+
+// A GitHub avatar, or the login's initial on a tint while there's none (yet).
+// herdr-ben: out of Viewer.pic, so the panel's list draws assignees too.
+export function avatar(name, url, size, t, cx) {
+  const loading = loadAvatar(name, url);
+  if (loading) cx.spawn(async (cx) => { if (await loading) cx.notify(); });
+  const path = avatarPath(name);
+  if (path) return image(path).size(size).flex_none().rounded(size / 2);
+  const colors = [t.ansi1, t.ansi2, t.ansi3, t.ansi4, t.ansi5, t.ansi6];
+  const color = colors[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % colors.length];
+  return div().size(size).flex_none().rounded(size / 2).flex().items_center().justify_center().bg(color + "33")
+    .text_size(Math.round(size * 0.5)).font_semibold().text_color(color).child(shown(name).slice(0, 1).toUpperCase());
 }
 
 // One issue in a dialog: { repo, number, on, data?, me? } from the panel. With
@@ -226,16 +246,7 @@ export class Viewer {
 
   // ---- drawing ----
 
-  pic(name, url, size, t, cx) {
-    const loading = loadAvatar(name, url);
-    if (loading) cx.spawn(async (cx) => { if (await loading) cx.notify(); });
-    const path = avatarPath(name);
-    if (path) return image(path).size(size).flex_none().rounded(size / 2);
-    const colors = [t.ansi1, t.ansi2, t.ansi3, t.ansi4, t.ansi5, t.ansi6];
-    const color = colors[[...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % colors.length];
-    return div().size(size).flex_none().rounded(size / 2).flex().items_center().justify_center().bg(color + "33")
-      .text_size(Math.round(size * 0.5)).font_semibold().text_color(color).child(shown(name).slice(0, 1).toUpperCase());
-  }
+  pic(name, url, size, t, cx) { return avatar(name, url, size, t, cx); }
 
   glyph(name, size, color) { return div().size(size).flex_none().when(this.icons, (e) => e.child(svg(icon(name)).size(size).text_color(color))); }
 
