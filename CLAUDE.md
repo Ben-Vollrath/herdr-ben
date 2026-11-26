@@ -15,14 +15,16 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
 ## What's in here
 | Path | What |
 |---|---|
-| `layouts/ben.json` (+ `ben.svg`) | My layout: Over9k's layout with my theme, without the To-do and Timeline panels. Switch: `ctrl-shift-l` or `herdr-app do layout.switch '{"name":"ben"}'` |
+| `layouts/ben.json` (+ `ben.svg`) | My layout: Over9k's layout with my theme, without the To-do and Timeline panels, with better-sidebar's list instead of Over9k's (`over9k` mod unused in `ben` now), the `usage-limits` status bar and `better-alerts`. Switch: `ctrl-shift-l` or `herdr-app do layout.switch '{"name":"ben"}'` |
 | `mods/over9k*/` | The Over9k fork — **same folder names as upstream** (the mods reference each other, shared state `over9k.*`, data paths and the Claude status line by these names; renaming would break them silently) |
-| `mods/claude-usage/` | Claude plan-limit card above the sidebar footer (140 px block `claude-usage` in `layouts/ben.json`), from PostHog/herdr (MIT — `LICENSE-posthog-herdr`, description `docs/claude-usage-RECIPE.md`). Keep the folder name: Connect finds itself in the statusline command by `/mods/claude-usage/tap.sh`. Windows patch in `data.js`: all shell calls via Git's `sh.exe` (`SH`), forward-slash paths, transcript byte ranges via one `dd` (no `tail \| head`, see Rules). Data: `~/.config/herdr-app/data/claude-usage/sessions/` |
+| `mods/usage-limits/` | Plan limits on the right of the status row (block `usage-limits`, weight 2.2, beside `workspace-status` in row `status-row` of `layouts/ben.json`), hover for the full panel, ⚙ for what the bar shows. From nozikov/herdr-usage-limits @ 0ea724c (MIT — `LICENSE-herdr-usage-limits`, description `docs/usage-limits-RECIPE.md`, upstream's `test/` left out). Nothing on a timer: limits come from the file Over9k's Claude status line writes on every Claude event (`~/.cache/over9k/usage/claude.json`, watched); `claude`'s internal `get_usage` (no model call, ~3 s) only runs when the mod loads and on ↻, for the plan and the per-model weeklies. "This session" is read on focus change and Claude events (≤ 1 per 10 s). Layout prop `providers: ["claude"]`: the Codex/OpenCode/Pi/Antigravity helpers never run. Changes, see below. Prefs and readings live in Herdr's shared state (`usage-limits.*`), no data folder |
 | `mods/issues/` | GitHub issues side panel (block `issues` in `panel-body` of `layouts/ben.json`), from jankeesvw/herdr-issues @ 15ffaad (MIT — `LICENSE-herdr-issues`, description `docs/issues-RECIPE.md`). One change: folders without a GitHub repo are remembered (localStorage `misses`) instead of asking `gh` on every space switch (seconds each on Windows, made typing lag); a "Check again" button in the "No repository yet" view asks anyway. Needs `gh` logged in. Its button is drawn by `over9k-tabs` (not upstream's `issues-button` block). Data: `~/.config/herdr-app/data/issues/` |
 | `mods/herdr-md/` | Markdown viewer pane, from ryanthedev/herdr-md @ 0feca76 (MIT — `LICENSE-herdr-md`, description `docs/herdr-md-RECIPE.md`, keys and options in upstream's README). Not a layout block (`place: none`): it opens as a split — `ctrl-shift-m` (picker), or `mdh open FILE` / `mdh pick` from a shell. Agents drive it with `mdh hl/focus/clear/sel` (Python; `install.sh` writes the launchers `~/.local/bin/mdh` + `mdh.cmd`). Windows layer at the top of `main.js`, see below. Math/Mermaid: first figure runs `npm install` in the app's `mods/herdr-md/render/` (~400 MB; Mermaid uses the installed Chrome). Videos need `ffmpeg` (not installed). Data: `~/.cache/herdr-md/`, rendered figures and image copies in the app's `mods/herdr-md/.cache/` |
 | `mods/ben-files/` | Clone of the app's built-in `files` mod 0.1.18 (`mod.clone`), used by the `files` block in `layouts/ben.json` (block id unchanged, so Over9k's Files button still works). One change, top of `show()`: clicking a local `.md`/`.markdown`/`.mdx` file opens it in herdr-md (in place if the tab has exactly one viewer, via shared `herdr-md.open`; else a split to the right) instead of the text preview. Clones never update: compare with the app's `mods/files` after Herdr updates |
+| `mods/better-alerts/` | Windows notifications when an agent needs you, or finishes while you aren't looking (title, tab, and the question or how its reply began, read with `hc read`); a click opens that agent and brings Herdr forward. From munza/herdr-mods @ 35425e6, `better-alerts/` (Apache-2.0 — `LICENSE-munza-herdr-mods` + `NOTICE-munza-herdr-mods`, description `docs/better-alerts-RECIPE.md`). Runs as the empty floating block `better-alerts` at the root of `layouts/ben.json`. Herdr's own sound and in-window toast stay. Settings (`alerts.blocked`, `alerts.done`) in the app's installed `mod.json`. Windows support is ours, see below |
+| `mods/better-sidebar/` | The sidebar list of `ben` (since 2026-11-26, replacing Over9k's): the `spaces` block on better-sidebar's `lists` view (Spaces/Agents tabs: branch beside each space, PR badge via `gh`, worktrees nested, tabs under each space). From munza/herdr-mods @ 35425e6 (Apache-2.0, see above; description `docs/better-sidebar-RECIPE.md`). Changes (lists view only, marked `herdr-ben`): sessions named by the terminal's live title (`settings.agent_name: "title"` in our `mod.json`); a space folds its sessions away (chevron, localStorage `spaces.folded`; folded it shows their count and the space's status; next-agent keys still include them); the PR sits on each session (its pane's folder + branch join the PR lookup, same throttle, a session in the space's folder costs nothing extra) instead of on the space; Over9k's session actions in `views/session-actions.js`: + on a hovered space (`over9k-new-menu` with `space`: no switch until a session is made), right-click on a session (`over9k-menu`), x on a hovered session (closes, asking first via `views/close-plan.js`, copied from `mods/over9k/`). The header + (New space) opens the system folder picker (`pickFolder`): a folder with a space shows it, else `space.new` there named after the folder; cancel does nothing (machine headers' + unchanged). Quick access (`views/quick.js`): chips (the space's own avatar) at the bottom of the lists view (both tabs); right-click = Claude Code in a new worktree: Herdr's `worktree` mod with `{space|folder, branch: claude/<YYYYMMDD-HHMMSS>, tab, argv}` makes branch + checkout (`~/.herdr/worktrees/<repo>/<branch>`, from the main checkout's HEAD) and a space nested under the repo's, Claude as its first tab; left click = new Claude Code tab in that space (`knownAgents()`'s `run`, as the new menu starts it) and the space shown; a closed space reopens for its folder (`space.new` with Claude). Added/removed with the star on a hovered space, removed with a chip's x; kept by folder + machine in localStorage `quick.spaces` (file: the app's `data/better-sidebar/store-*.json`), each with its space's avatar colour (`updateColors` → `keepColors`), so a closed space keeps its colour there and gets it back when it opens again. Icons `plus`/`close`/`star`/`star-filled` are the mod's own. Upstream's 78 tests + 13 of ours pass (their UI stub made strict: an element has one parent, as in Herdr) (tests not copied here). Measured ~35 `git` + 3 `gh` starts per minute (15 s Git re-check per space while Herdr is in front; PRs ≤ 1/min per checkout). `"settings": { "pull_request_status": false }` in the installed `mod.json` stops the `gh` calls. Also does what Over9k's sidebar did beyond its list (`views/lists.js` `over9kDuties`): the commands `better-sidebar.switcher` / `.close-tab` / `.close-pane` (keys in `keys.ben.json`) and shared `over9k.recentAgents` for `over9k-switcher`. Not taken over (they fall back): Over9k's projects list (`projects.*` for new-menu/search), `terminals.last` (tabs), `over9k.panelView` (agent output views) |
 | `mods/ben-*/` | Mods I add myself |
-| `keys.ben.json` | Key sections merged into the app's `keys.json` by `install.sh` (Over9k's own bindings, plus `ctrl-shift-m` = herdr-md picker; upstream's `cmd-shift-o` is taken by `pane.split:right` here) |
+| `keys.ben.json` | Key sections merged into the app's `keys.json` by `install.sh` (Over9k's bindings, now sent to better-sidebar: `ctrl-tab` `better-sidebar.switcher`, `ctrl-shift-w`/`x` `better-sidebar.close-tab`/`close-pane`; plus `ctrl-shift-m` = herdr-md picker; upstream's `cmd-shift-o` is taken by `pane.split:right` here) |
 | `docs/over9k-RECIPE.md` | Upstream's description of the layout |
 | `install.sh` | repo -> app: layouts, every mod in `mods/` (app's `jsconfig.json`/`*.d.ts` and runtime `.cache/`/`node_modules/` kept), keys merge, `mdh` launchers, then `herdr-app check` + status |
 | `collect.sh` | app -> repo: live edits of the layouts/mods in this repo, plus new `mods/ben-*` (without `.cache/`/`node_modules/`) |
@@ -31,12 +33,19 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
 - To-do and Timeline removed: no `todos`/`prompts` blocks in `layouts/ben.json`; their
   buttons removed from `mods/over9k-tabs/main.js`. (`over9k-todos`, `over9k-prompts` still
   in `mods/` but unused; Options still has their pages.)
-- Over9k's usage block (`usage`, mod `over9k-usage`) removed from `layouts/ben.json`; the
-  `claude-usage` card replaces it. (`over9k-usage` still in `mods/` but unused in `ben`.)
+- Over9k's usage block (`usage`, mod `over9k-usage`) removed from `layouts/ben.json`;
+  `usage-limits` in the status row replaces it. (`over9k-usage` still in `mods/` but
+  unused in `ben`.) The earlier `claude-usage` sidebar card (PostHog/herdr) was removed
+  2026-11-26, its `tap.sh` taken out of the Claude status line (backup:
+  `~/.claude/settings.json.before-usage-limits`); it's in git history before that.
 - `over9k-new-menu` (Windows): Add spaces → Select manually / Scan run through Git's
   `sh.exe` (helper `sh()`, HOME from `home()`), paths come back as `C:/…` (`fwd`);
   Scan reads Claude's folders with one `grep` instead of a loop (18 s → 1 s).
   Its other `exec("sh")` calls (past sessions, remote) are unchanged.
+  Prop `space` (an id; better-sidebar's + on a space sends it): the menu is for that
+  space without showing it; a new terminal/agent tab goes there and only then is the
+  space selected (`shownSpace()`); Esc leaves the shown space as it was. Without the
+  prop: the shown space, as upstream.
 - `over9k-tabs`: an Issues button (`issue.svg`) after Files and Changes when the
   layout has an `issues` block; its `init` adds `issues` to shared `workspace.panels`.
 - `over9k` (Windows): it compares folders with `/` only, while Herdr mixes `C:\…`
@@ -58,6 +67,40 @@ Git's `file` (image size), `pbcopy` into `/dev/clipboard`, `open` into `explorer
 `appHome`, `props`, `focused`, `shared` give `C:/…`; `readTextFile` turns CRLF into
 LF (marked drops `\r`, which shifted every gutter line number). Flash texts say
 "Explorer" instead of "Finder"/"QuickTime".
+
+## Changes vs. upstream usage-limits (0ea724c)
+- `io/sh.js`: upstream falls back to Git's `sh.exe` only when the error says
+  "cannot run"; this Herdr says "cannot start sh: program not found", so on Windows
+  every helper failed. It now matches `/cannot (run|start)/`.
+- Watched, not polled (upstream: `claude` every 5 min, the session every minute, the
+  other providers hourly). `io/saved.js` reads Over9k's status-line file into a report
+  (source "Claude Code status line", observed at the file's `at`, so it dims after
+  15 min without Claude activity). 5h/weekly come from the file; within the same window
+  the higher percent stands (`claude` rounds, the line may not); per-model weeklies and
+  the plan are kept from the last `claude` reading while their window runs. `main.js`:
+  `watchLine`/`applyLine`/`readSessionSoon`, and `tick` skips Claude and the session
+  while the file is there. Without the file (status line off) it polls as upstream.
+  Only for a single Claude account (no `claudeAccounts`). `providers/index.js`: the
+  `providers` prop. Needs Over9k's status line on (Options › Session footers › Claude Code).
+- Verified with upstream's tests (in their repo, not copied here) plus 7 tests for the
+  file mode: same 43 Windows-only helper-test failures as unmodified upstream, no others.
+- Not fixed, unused here: `helpers/codex-limits.sh` (`… | head | while … break`) and
+  `session.sh`'s Pi/OpenCode peers (`ps | awk '{ exit … }'`) pipe into readers that quit
+  early (see Rules). Fix them before installing Codex, OpenCode or Pi. Those paths also
+  need `lsof`/`sqlite3`, which Git doesn't ship.
+
+## Changes vs. upstream better-alerts (35425e6) — Windows support
+Upstream does nothing on Windows. `main.js` adds a `windows` branch: the toast goes
+through `windows/toast.ps1` (PowerShell 5.1, WinRT `ToastNotificationManager`; all text
+as one base64 UTF-8 JSON argument), under Herdr's Start-menu app ID (`Get-StartApps`,
+once per load; PowerShell's ID as fallback), so it shows Herdr's name and icon; one
+agent's alerts replace each other (tag = terminal). A click opens
+`herdr-alerts:focus?t=<terminal>`: `install.sh` registers that per-user link handler
+(`HKCU\Software\Classes\herdr-alerts` → `wscript.exe //B windows\open.vbs "%1"`), which
+accepts only a terminal-shaped id, runs `herdr-app do agent.focus` hidden and
+`AppActivate`s the "Herdr" window. Remove: `reg delete HKCU\Software\Classes\herdr-alerts /f`.
+No Dock-style badge on Windows. Verified with upstream's tests (in their repo, not copied):
+all pass except their "on Windows it does nothing", plus a Windows test of ours.
 
 ## Rules
 - Never re-run upstream's `install.sh`/`install.ps1`: it would overwrite this fork in the app.

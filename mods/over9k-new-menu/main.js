@@ -193,13 +193,21 @@ function shortcut(name) {
   }).join(" ");
 }
 
+// herdr-ben: the space it is for. props.space (an id, from the sidebar's + on a space)
+// names one that need not be shown: the new tab goes there, and only then is it shown.
+// Without it, the shown space, as before.
+function shownSpace() {
+  const id = props()?.space;
+  return (id && spaces().find(s => s.id === id)) || spaces().find(s => s.active);
+}
+
 export default class NewMenu extends View {
   init(_props, cx) {
     this.agents = [];
     this.sessions = {};
     this.list = null; // the agent whose sessions are shown instead of the menu
     // Models served on the computer it's for, from its Pi list: an agent can start on one.
-    this.machine = props()?.machine ?? (props()?.folder || props()?.computer ? null : spaces().find(s => s.active)?.machine ?? null);
+    this.machine = props()?.machine ?? (props()?.folder || props()?.computer ? null : shownSpace()?.machine ?? null);
     const read = (path) => this.machine
       ? exec("sh", ["-c", `cat "$HOME/${path}"`], { on: this.machine }).then(r => (r.code === 0 ? r.stdout : null))
       : readTextFile(`${home()}/${path}`);
@@ -230,7 +238,7 @@ export default class NewMenu extends View {
     });
     this.handle = cx.focus_handle();
     this.handle.focus();
-    const space = spaces().find(s => s.active);
+    const space = shownSpace();
     this.folder = props()?.computer ? "" : props()?.folder ?? space?.folder;
     cx.spawn(async cx => {
       const on = props()?.machine ?? (props()?.folder ? null : space?.machine);
@@ -274,8 +282,9 @@ export default class NewMenu extends View {
   start(argv, name) {
     const p = props() ?? {};
     if (p.folder) return openFolder(p.folder, p.name, { name, argv }, p.machine ?? null);
-    const space = spaces().find(s => s.active);
+    const space = shownSpace();
     run("tab.new", { space: space?.id, ...(argv ? { name, argv, ...(space?.folder ? { folder: space.folder } : {}) } : {}) });
+    if (space && !space.active) run("space.select", { id: space.id });
   }
 
   // A past session resumes in the folder it ran in (Claude Code looks it up by
@@ -327,7 +336,7 @@ export default class NewMenu extends View {
   render(cx) {
     const t = theme();
     const p = props() ?? {};
-    const space = spaces().find(s => s.active);
+    const space = shownSpace();
     const installed = this.agents.filter(a => a.installed);
     const choices = installed; // agents not installed (OpenCode, Cursor…) aren't offered
     const heading = (text) => div().px(9).pt(8).pb(4).text_size(11).text_color(t.dim).child(text);

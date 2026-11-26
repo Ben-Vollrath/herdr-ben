@@ -49,6 +49,20 @@ fi
 
 [ "$dry" = "--dry-run" ] && exit 0
 
+# better-alerts on Windows: clicking a toast opens herdr-alerts:focus?t=<terminal>, handled by
+# the mod's windows/open.vbs (focuses that agent, brings Herdr forward). Per user, no admin.
+# Remove: reg delete HKCU\Software\Classes\herdr-alerts /f
+if [ -f "$home/mods/better-alerts/windows/open.vbs" ] && command -v cygpath >/dev/null 2>&1; then
+  vbs=$(cygpath -w "$home/mods/better-alerts/windows/open.vbs")
+  HERDR_ALERTS_VBS="$vbs" powershell -NoProfile -NonInteractive -Command '
+    $k = "HKCU:\Software\Classes\herdr-alerts"
+    New-Item -Path "$k\shell\open\command" -Force | Out-Null
+    Set-Item -Path $k -Value "URL:Herdr alerts"
+    New-ItemProperty -Path $k -Name "URL Protocol" -Value "" -Force | Out-Null
+    Set-Item -Path "$k\shell\open\command" -Value ("wscript.exe //B //Nologo `"" + $env:HERDR_ALERTS_VBS + "`" `"%1`"")' \
+    && echo "registered: herdr-alerts: link handler"
+fi
+
 # herdr-md's CLI `mdh` (a Python script in the mod) on the PATH: a launcher for Git
 # bash and one for PowerShell/cmd in ~/.local/bin (no symlinks on Windows).
 if [ -f "$home/mods/herdr-md/mdh" ]; then
