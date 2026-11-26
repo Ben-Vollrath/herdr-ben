@@ -19,7 +19,9 @@ for name in $names; do
   src="$home/mods/$name"
   [ -d "$src" ] || { echo "not in app (skipped): mods/$name" >&2; continue; }
   rm -rf "${repo:?}/mods/${name:?}"
-  cp -R "$src" "$repo/mods/"
+  # Without what mods build at runtime (.cache/, node_modules/).
+  mkdir -p "$repo/mods/$name"
+  (cd "$src" && tar cf - --exclude=.cache --exclude=node_modules .) | (cd "$repo/mods/$name" && tar xf -)
   find "$repo/mods/$name" \( -name jsconfig.json -o -name '*.d.ts' \) -type f -delete
   echo "collected: mods/$name"
 done

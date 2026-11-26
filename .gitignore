@@ -2,3 +2,6 @@
 jsconfig.json
 *.d.ts
 *.tmp
+# built by mods at runtime in the app (never collected)
+.cache/
+node_modules/

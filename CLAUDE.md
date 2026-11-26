@@ -19,11 +19,13 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
 | `mods/over9k*/` | The Over9k fork — **same folder names as upstream** (the mods reference each other, shared state `over9k.*`, data paths and the Claude status line by these names; renaming would break them silently) |
 | `mods/claude-usage/` | Claude plan-limit card above the sidebar footer (140 px block `claude-usage` in `layouts/ben.json`), from PostHog/herdr (MIT — `LICENSE-posthog-herdr`, description `docs/claude-usage-RECIPE.md`). Keep the folder name: Connect finds itself in the statusline command by `/mods/claude-usage/tap.sh`. Windows patch in `data.js`: all shell calls via Git's `sh.exe` (`SH`), forward-slash paths, transcript byte ranges via one `dd` (no `tail \| head`, see Rules). Data: `~/.config/herdr-app/data/claude-usage/sessions/` |
 | `mods/issues/` | GitHub issues side panel (block `issues` in `panel-body` of `layouts/ben.json`), from jankeesvw/herdr-issues @ 15ffaad (MIT — `LICENSE-herdr-issues`, description `docs/issues-RECIPE.md`). One change: folders without a GitHub repo are remembered (localStorage `misses`) instead of asking `gh` on every space switch (seconds each on Windows, made typing lag); a "Check again" button in the "No repository yet" view asks anyway. Needs `gh` logged in. Its button is drawn by `over9k-tabs` (not upstream's `issues-button` block). Data: `~/.config/herdr-app/data/issues/` |
-| `mods/ben-*/` | Mods I add myself (none yet) |
-| `keys.ben.json` | Key sections merged into the app's `keys.json` by `install.sh` (currently Over9k's own bindings) |
+| `mods/herdr-md/` | Markdown viewer pane, from ryanthedev/herdr-md @ 0feca76 (MIT — `LICENSE-herdr-md`, description `docs/herdr-md-RECIPE.md`, keys and options in upstream's README). Not a layout block (`place: none`): it opens as a split — `ctrl-shift-m` (picker), or `mdh open FILE` / `mdh pick` from a shell. Agents drive it with `mdh hl/focus/clear/sel` (Python; `install.sh` writes the launchers `~/.local/bin/mdh` + `mdh.cmd`). Windows layer at the top of `main.js`, see below. Math/Mermaid: first figure runs `npm install` in the app's `mods/herdr-md/render/` (~400 MB; Mermaid uses the installed Chrome). Videos need `ffmpeg` (not installed). Data: `~/.cache/herdr-md/`, rendered figures and image copies in the app's `mods/herdr-md/.cache/` |
+| `mods/ben-files/` | Clone of the app's built-in `files` mod 0.1.18 (`mod.clone`), used by the `files` block in `layouts/ben.json` (block id unchanged, so Over9k's Files button still works). One change, top of `show()`: clicking a local `.md`/`.markdown`/`.mdx` file opens it in herdr-md (in place if the tab has exactly one viewer, via shared `herdr-md.open`; else a split to the right) instead of the text preview. Clones never update: compare with the app's `mods/files` after Herdr updates |
+| `mods/ben-*/` | Mods I add myself |
+| `keys.ben.json` | Key sections merged into the app's `keys.json` by `install.sh` (Over9k's own bindings, plus `ctrl-shift-m` = herdr-md picker; upstream's `cmd-shift-o` is taken by `pane.split:right` here) |
 | `docs/over9k-RECIPE.md` | Upstream's description of the layout |
-| `install.sh` | repo -> app: layouts, every mod in `mods/` (app's `jsconfig.json`/`*.d.ts` kept), keys merge, then `herdr-app check` + status |
-| `collect.sh` | app -> repo: live edits of the layouts/mods in this repo, plus new `mods/ben-*` |
+| `install.sh` | repo -> app: layouts, every mod in `mods/` (app's `jsconfig.json`/`*.d.ts` and runtime `.cache/`/`node_modules/` kept), keys merge, `mdh` launchers, then `herdr-app check` + status |
+| `collect.sh` | app -> repo: live edits of the layouts/mods in this repo, plus new `mods/ben-*` (without `.cache/`/`node_modules/`) |
 
 ## Changes vs. upstream 0.2.1
 - To-do and Timeline removed: no `todos`/`prompts` blocks in `layouts/ben.json`; their
@@ -47,6 +49,16 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
   per run; under load runs took minutes and piled up (140+ `sh`). It now runs on
   Claude events only; the footer countdown doesn't tick while a session is idle.
 
+## Changes vs. upstream herdr-md (0feca76) — Windows layer, top of `mods/herdr-md/main.js`
+Upstream is macOS-only. For local calls (`on` empty; remote machines unchanged), the
+wrapped `exec` sends `sh` and the Unix tools (`mkdir test cp mv rm wc stat id find`)
+through Git's `sh.exe` via `sh()`, turns BSD `stat -f` into GNU `-c`, `sips` into
+Git's `file` (image size), `pbcopy` into `/dev/clipboard`, `open` into `explorer.exe`
+(links in the browser; files shown in their folder, never launched). `home`,
+`appHome`, `props`, `focused`, `shared` give `C:/…`; `readTextFile` turns CRLF into
+LF (marked drops `\r`, which shifted every gutter line number). Flash texts say
+"Explorer" instead of "Finder"/"QuickTime".
+
 ## Rules
 - Never re-run upstream's `install.sh`/`install.ps1`: it would overwrite this fork in the app.
   Upstream updates: diff a fresh clone against `mods/` and merge by hand.
@@ -58,6 +70,10 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
   `awk '{…; exit}'`). The writer (e.g. `tail`) is left running, that exec never
   returns (its timeout doesn't fire), and later execs of the mod hang until the
   app restarts. Read byte ranges with one `dd … iflag=skip_bytes,count_bytes`.
+- Windows: when Herdr (a native program) starts Git's `sh.exe`, the MSYS runtime
+  glob-expands every unquoted argument in the working folder (`-iname "*.md"` became
+  `CLAUDE.md`). Arguments with spaces arrive quoted and are safe; anything with
+  `* ? [` is not. herdr-md's `sh()` moves all arguments into the script, single-quoted.
 - Windows: Herdr starts programs by name without PATHEXT: a `.cmd` shim (`npx`,
   `npm`) must be named in full (`npx.cmd`); `.exe` programs on the PATH are found.
 - After every change: `sh install.sh` (it runs `herdr-app check` and shows errors),

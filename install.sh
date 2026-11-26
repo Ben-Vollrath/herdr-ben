@@ -18,14 +18,15 @@ for f in "$repo"/layouts/*.json "$repo"/layouts/*.svg; do
 done
 
 # Mods: the app folder ends up with exactly the repo's files, plus the files the
-# app writes itself (jsconfig.json, *.d.ts), which are left alone.
+# app writes itself (jsconfig.json, *.d.ts) and what mods build there at runtime
+# (.cache/, node_modules/ — herdr-md's renderers are ~400 MB), which are left alone.
 for d in "$repo"/mods/*/; do
   [ -d "$d" ] || continue
   name=$(basename "$d")
   src=${d%/}; dest="$home/mods/$name"
   if [ "$dry" = "--dry-run" ]; then echo "would sync: mods/$name"; continue; fi
   mkdir -p "$dest"
-  (cd "$dest" && find . -type f ! -name jsconfig.json ! -name '*.d.ts' | while IFS= read -r f; do
+  (cd "$dest" && find . \( -name .cache -o -name node_modules \) -prune -o -type f ! -name jsconfig.json ! -name '*.d.ts' -print | while IFS= read -r f; do
     [ -e "$src/$f" ] || rm -f "$f"
   done)
   cp -R "$src/." "$dest/"
@@ -47,6 +48,15 @@ if [ -f "$repo/keys.ben.json" ]; then
 fi
 
 [ "$dry" = "--dry-run" ] && exit 0
+
+# herdr-md's CLI `mdh` (a Python script in the mod) on the PATH: a launcher for Git
+# bash and one for PowerShell/cmd in ~/.local/bin (no symlinks on Windows).
+if [ -f "$home/mods/herdr-md/mdh" ]; then
+  bin="$HOME/.local/bin"; mkdir -p "$bin"
+  printf '#!/bin/sh\nexec python "%s/mods/herdr-md/mdh" "$@"\n' "$home" > "$bin/mdh"
+  command -v cygpath >/dev/null 2>&1 && printf '@python "%s\\mods\\herdr-md\\mdh" %%*\r\n' "$(cygpath -w "$home")" > "$bin/mdh.cmd"
+  echo "launchers: ~/.local/bin/mdh, mdh.cmd"
+fi
 
 # Check every mod of this repo once loaded, then any layout/keys errors.
 if command -v herdr-app >/dev/null 2>&1; then
