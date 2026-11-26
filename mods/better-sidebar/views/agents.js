@@ -315,7 +315,10 @@ export class Agents {
     const st = kidStatus(k, this.listed);
     const pic = icon(k.program, 14, t.foreground);
     const on = k.address === shown;
-    return h_flex()
+    // herdr-ben: a Claude sub-agent's plan too (see agentRow).
+    const plan = this.plans?.for(k) ?? null;
+    const progress = plan ? this.plans.caption(plan, t) : null;
+    const row = h_flex()
       .id(`sub-${k.address}`)
       .pl(39)
       .pr(8)
@@ -327,6 +330,7 @@ export class Agents {
       .text_size(12.5)
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.hover))
+      .when(Boolean(plan), (el) => el.on_hover((h, cx) => this.plans.hover(k.address, h, cx)))
       .on_click(() =>
         this.listed.has(k.address)
           ? run("pane.focus", { terminal: k.address })
@@ -353,7 +357,9 @@ export class Agents {
           .text_color(on ? t.foreground : t.muted)
           .child(k.name || k.template || k.program?.name || k.address),
       )
+      .when(Boolean(progress), (el) => el.child(div().flex_none().ml(8).mr(6).child(progress)))
       .child(this.status(t, { status: st }, compact));
+    return plan ? this.plans.wrap(row, k, plan, k.name || k.template || "Plan", t) : row;
   }
 
   // compact: a ! for blocked where a header already says "Needs you".
@@ -653,7 +659,11 @@ export class Agents {
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     // herdr-ben: the session's own PR (set by the lists view; none elsewhere).
     const pr = this.prFor?.(a.pane, t) ?? null;
-    return h_flex()
+    // herdr-ben: a Claude session's plan (set by the lists view): its card on hover, and
+    // "done/total" in place of the duration while it is unfinished.
+    const plan = this.plans?.for(a) ?? null;
+    const progress = plan ? this.plans.caption(plan, t) : null;
+    const row = h_flex()
       .id(`ag-${a.address}`)
       .px(8)
       .h(30)
@@ -667,12 +677,14 @@ export class Agents {
       .on_hover((on, cx) => {
         if (on) this.hovered = a.address;
         else if (hovered) this.hovered = null;
+        if (plan) this.plans.hover(a.address, on, cx);
         cx.notify();
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
       // herdr-ben: Over9k's session menu, and its x while hovered.
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
+        this.plans?.dismiss(cx);
         sessionMenu(a.pane, a.address);
       })
       .when(Boolean(pic), (el) => el.child(this.agentIcon(a, pic, subs)))
@@ -690,7 +702,8 @@ export class Agents {
           cx.notify();
         })),
       )
-      .when(!hovered && Boolean(when), (el) =>
+      .when(!hovered && Boolean(progress), (el) => el.child(progress))
+      .when(!hovered && !progress && Boolean(when), (el) =>
         el.child(
           div()
             .flex_none()
@@ -700,6 +713,7 @@ export class Agents {
         ),
       )
       .child(this.status(t, a, view.byPriority && !a.pinned));
+    return plan ? this.plans.wrap(row, a, plan, a.pane_name || a.title, t) : row;
   }
 
   // A tab with no agent, under its space in the lists view: its program and its name.

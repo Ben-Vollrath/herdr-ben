@@ -8,6 +8,7 @@ import { Agents } from "./agents.js";
 import { TEXT, Badge, Rail } from "./ui.js";
 import { Quick } from "./quick.js";
 import { closeAsk } from "./session-actions.js";
+import { Plans } from "./plan.js";
 
 const TABS = ["spaces", "agents"];
 
@@ -19,6 +20,9 @@ export class Lists {
     this.agents.init(props, cx);
     // herdr-ben: session rows show their own PR, from the spaces view's lookups.
     this.agents.prFor = (paneId, t) => this.spaces.paneBadge(paneId, t);
+    // herdr-ben: hovering a Claude session shows its plan (views/plan.js).
+    this.agents.plans = new Plans();
+    this.agents.plans.load(cx);
     // herdr-ben: Quick access at the bottom; the spaces view stars spaces into it.
     this.quick = new Quick();
     this.spaces.quick = this.quick;
