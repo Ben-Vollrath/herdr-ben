@@ -18,7 +18,7 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
 | `layouts/ben.json` (+ `ben.svg`) | My layout: Over9k's layout with my theme, without the To-do and Timeline panels. Switch: `ctrl-shift-l` or `herdr-app do layout.switch '{"name":"ben"}'` |
 | `mods/over9k*/` | The Over9k fork — **same folder names as upstream** (the mods reference each other, shared state `over9k.*`, data paths and the Claude status line by these names; renaming would break them silently) |
 | `mods/claude-usage/` | Claude plan-limit card above the sidebar footer (140 px block `claude-usage` in `layouts/ben.json`), from PostHog/herdr (MIT — `LICENSE-posthog-herdr`, description `docs/claude-usage-RECIPE.md`). Keep the folder name: Connect finds itself in the statusline command by `/mods/claude-usage/tap.sh`. Windows patch in `data.js`: all shell calls via Git's `sh.exe` (`SH`), forward-slash paths, transcript byte ranges via one `dd` (no `tail \| head`, see Rules). Data: `~/.config/herdr-app/data/claude-usage/sessions/` |
-| `mods/issues/` | GitHub issues side panel (block `issues` in `panel-body` of `layouts/ben.json`), from jankeesvw/herdr-issues @ 15ffaad (MIT — `LICENSE-herdr-issues`, description `docs/issues-RECIPE.md`). Copied unchanged; needs `gh` logged in. Its button is drawn by `over9k-tabs` (not upstream's `issues-button` block). Data: `~/.config/herdr-app/data/issues/` |
+| `mods/issues/` | GitHub issues side panel (block `issues` in `panel-body` of `layouts/ben.json`), from jankeesvw/herdr-issues @ 15ffaad (MIT — `LICENSE-herdr-issues`, description `docs/issues-RECIPE.md`). One change: folders without a GitHub repo are remembered (localStorage `misses`) instead of asking `gh` on every space switch (seconds each on Windows, made typing lag); a "Check again" button in the "No repository yet" view asks anyway. Needs `gh` logged in. Its button is drawn by `over9k-tabs` (not upstream's `issues-button` block). Data: `~/.config/herdr-app/data/issues/` |
 | `mods/ben-*/` | Mods I add myself (none yet) |
 | `keys.ben.json` | Key sections merged into the app's `keys.json` by `install.sh` (currently Over9k's own bindings) |
 | `docs/over9k-RECIPE.md` | Upstream's description of the layout |
@@ -42,6 +42,10 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
   `spaces()`, `panes()`, `terminals()` and `home()` are wrapped at the top of
   `main.js` to give local folders as `C:/…` (`slash`); otherwise a terminal in a
   space's folder missed its space and got a second row of the same name.
+- `over9k-options/setup.sh`: the Claude status line is set without `refreshInterval`
+  (upstream: 5). Re-running it every 5 s in every session started ~25 Git-bash programs
+  per run; under load runs took minutes and piled up (140+ `sh`). It now runs on
+  Claude events only; the footer countdown doesn't tick while a session is idle.
 
 ## Rules
 - Never re-run upstream's `install.sh`/`install.ps1`: it would overwrite this fork in the app.
@@ -54,6 +58,8 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
   `awk '{…; exit}'`). The writer (e.g. `tail`) is left running, that exec never
   returns (its timeout doesn't fire), and later execs of the mod hang until the
   app restarts. Read byte ranges with one `dd … iflag=skip_bytes,count_bytes`.
+- Windows: Herdr starts programs by name without PATHEXT: a `.cmd` shim (`npx`,
+  `npm`) must be named in full (`npx.cmd`); `.exe` programs on the PATH are found.
 - After every change: `sh install.sh` (it runs `herdr-app check` and shows errors),
   then look at it in the app (`herdr-app shot` for a screenshot).
 - Escape hatch if the window breaks: `ctrl-alt-shift-escape` (back to `main`).

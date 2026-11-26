@@ -48,7 +48,7 @@ case "$cmd" in
       need_jq
       [ -s "$settings" ] && jq -e "(.statusLine.command // \"\") as \$c | (\$c | length) > 0 and (\$c | $ours | not)" "$settings" >/dev/null 2>&1 \
         && jq '.statusLine' "$settings" > "$was"
-      edit '.statusLine = {type: "command", command: $c, refreshInterval: 5}' --arg c "sh \"$script\""
+      edit '.statusLine = {type: "command", command: $c}' --arg c "sh \"$script\""
     elif [ -s "$was" ]; then
       edit '.statusLine = $w[0]' --slurpfile w "$was" && rm -f "$was"
     else

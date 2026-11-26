@@ -95,7 +95,7 @@ export default class Issues extends View {
       return;
     }
     // Per repo: its open and recently closed issues in full, what other numbers are, and when they were synced.
-    this.stores = {}; this.repos = remembered("repos"); this.logins = remembered("logins");
+    this.stores = {}; this.repos = remembered("repos"); this.logins = remembered("logins"); this.misses = remembered("misses");
     this.spaceRepos = remembered("spaces"); this.repo = null;
     this.query = ""; this.state = "OPEN"; this.mine = false; this.mentioned = []; this.changedAt = shared("issues.changed")?.at;
     this.input = InputState.new({ placeholder: "Filter issues" });
@@ -126,11 +126,15 @@ export default class Issues extends View {
   context() { return JSON.stringify([this.where(), focused()?.space]); }
 
   // gh resolves the repo from the folder's remotes; a hit is kept per folder.
-  async repoFor(cwd, on) {
+  // herdr-ben: a miss is kept too (gh takes seconds on Windows, and asking again on
+  // every space switch made typing lag); the "Check again" button asks anyway.
+  async repoFor(cwd, on, force = false) {
     const id = JSON.stringify([cwd, on]);
-    if (!this.repos[id]) {
+    if (!this.repos[id] && (force || !this.misses[id])) {
       const r = await exec("gh", ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], { cwd, on });
-      if (r.code === 0) { this.repos[id] = r.stdout.trim(); localStorage.setItem("repos", JSON.stringify(this.repos)); }
+      if (r.code === 0) { this.repos[id] = r.stdout.trim(); localStorage.setItem("repos", JSON.stringify(this.repos)); delete this.misses[id]; }
+      else this.misses[id] = true;
+      localStorage.setItem("misses", JSON.stringify(this.misses));
     }
     return this.repos[id] ?? null;
   }
@@ -194,18 +198,18 @@ export default class Issues extends View {
     return null;
   }
 
-  refresh(cx) {
+  refresh(cx, force = false) {
     const { cwd, on } = this.where(), context = this.context(), space = focused()?.space;
     if (context !== this.ctx) {
       // A folder seen before shows its repo's cached issues at once.
       this.ctx = context; this.error = null;
       this.pick(cwd ? this.repos[JSON.stringify([cwd, on])] : null, space, on);
     }
-    if (this.syncing) { this.again = true; return; }
+    if (this.syncing) { this.again = true; this.againForce ||= force; return; }
     this.syncing = true;
     cx.spawn(async (cx) => {
       try {
-        const found = cwd ? await this.repoFor(cwd, on) : null;
+        const found = cwd ? await this.repoFor(cwd, on, force) : null;
         if (this.context() !== context) return;
         this.pick(found, space, on);
         const repo = this.repo;
@@ -218,7 +222,7 @@ export default class Issues extends View {
       } catch (e) { if (this.context() === context) this.error = String(e?.message ?? e); }
       finally {
         this.syncing = false; cx.notify();
-        if (this.again) { this.again = false; this.refresh(cx); }
+        if (this.again) { const force = this.againForce; this.again = this.againForce = false; this.refresh(cx, force); }
       }
     });
   }
@@ -343,7 +347,13 @@ export default class Issues extends View {
     if (!this.repo) return panel.child(v_flex().flex_1().items_center().justify_center().gap(10).px(36)
       .child(div().size(28).when(this.icons, (e) => e.child(svg(icon("issue")).size(28).text_color(t.dim))))
       .child(div().font_semibold().text_color(t.muted).child(this.syncing ? "Looking for a repository…" : "No repository yet"))
-      .child(div().text_size(12).text_color(t.dim).text_center().child("Focus a terminal inside a GitHub repository and its issues show up here.")));
+      .child(div().text_size(12).text_color(t.dim).text_center().child("Focus a terminal inside a GitHub repository and its issues show up here."))
+      .child(h_flex().id("issues-recheck").h(26).px(10).gap(5).items_center().rounded(7).border_1().border_color(t.border).text_size(12).text_color(t.muted)
+        .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => { this.refresh(cx, true); cx.notify(); })
+        .child(this.syncing
+          ? svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900)
+          : div().size(12).when(this.icons, (e) => e.child(svg(icon("refresh")).size(12))))
+        .child(this.syncing ? "Checking…" : "Check again")));
     return panel
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().size(14).flex_none().when(this.icons, (e) => e.child(svg(icon("issue")).size(14).text_color(t.ansi2))))

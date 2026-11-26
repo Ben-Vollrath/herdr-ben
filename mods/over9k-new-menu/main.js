@@ -170,7 +170,7 @@ function pin(folders, machine = null) {
 }
 
 // A folder (~ for home) and the folders directly in it, one per line.
-const SUBFOLDERS = 'case "$1" in "~") d=$HOME ;; "~/"*) d="$HOME/${1#"~/"}" ;; *) d=$1 ;; esac; printf "%s\\n" "$d"; for s in "$d"/*/; do [ -d "$s" ] && printf "%s\\n" "${s%/}"; done';
+const SUBFOLDERS = 'case "$1" in "~") d=$HOME ;; "~/"*) d="$HOME/${1#"~/"}" ;; *) d=$1 ;; esac; [ -d "$d" ] || exit 1; printf "%s\\n" "$d"; for s in "$d"/*/; do [ -d "$s" ] && printf "%s\\n" "${s%/}"; done; exit 0';
 
 // Resuming on another computer: the agent's own command (models and their
 // servers are this computer's).
