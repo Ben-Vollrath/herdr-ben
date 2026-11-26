@@ -183,9 +183,24 @@ export default class Issues extends View {
   // any GitHub repo (home, say) keeps it, and a space never in one shows none.
   pick(found, space, on) {
     if (found) { this.spaceRepos[space] = { repo: found, on }; localStorage.setItem("spaces", JSON.stringify(this.spaceRepos)); }
+    // herdr-ben: a space whose own folder has no GitHub repo shows none, even if
+    // one of its terminals was once in another repo (it kept showing that one).
+    else if (this.folderMiss(space, on)) {
+      if (this.spaceRepos[space]) { delete this.spaceRepos[space]; localStorage.setItem("spaces", JSON.stringify(this.spaceRepos)); }
+      if (this.repo !== null) { this.repo = null; this.mentioned = []; }
+      this.repoOn = null;
+      return;
+    }
     const choice = this.spaceRepos[space] ?? this.guess(space);
     if ((choice?.repo ?? null) !== this.repo) { this.repo = choice?.repo ?? null; this.mentioned = []; }
     this.repoOn = choice?.on ?? null;
+  }
+
+  // herdr-ben: the space's own folder is known to have no repo (either slash form).
+  folderMiss(space, on) {
+    const folder = spaces().find((x) => x.id === space)?.folder;
+    if (!folder) return false;
+    return [folder, folder.replace(/\\/g, "/"), folder.replace(/\//g, "\\")].some((f) => this.misses[JSON.stringify([f, on])]);
   }
 
   // A space not seen yet: any of its terminals in a folder whose repo is known.
