@@ -46,6 +46,10 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
   space without showing it; a new terminal/agent tab goes there and only then is the
   space selected (`shownSpace()`); Esc leaves the shown space as it was. Without the
   prop: the shown space, as upstream.
+  Agents list: Herdr's `knownAgents()` takes 1–2 s on Windows (one PowerShell
+  `Get-Command` per known agent name) and caches only a minute, so the menu showed
+  "Checking installed agents…". The last list is kept per machine in shared
+  `over9k-new-menu.agents`, shown at once and replaced when the check returns.
 - `over9k-tabs`: an Issues button (`issue.svg`) after Files and Changes when the
   layout has an `issues` block; its `init` adds `issues` to shared `workspace.panels`.
 - `over9k` (Windows): it compares folders with `/` only, while Herdr mixes `C:\…`

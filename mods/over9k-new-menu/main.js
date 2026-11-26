@@ -201,6 +201,8 @@ function shownSpace() {
   return (id && spaces().find(s => s.id === id)) || spaces().find(s => s.active);
 }
 
+const AGENTS_KEY = "over9k-new-menu.agents";
+
 export default class NewMenu extends View {
   init(_props, cx) {
     this.agents = [];
@@ -240,10 +242,20 @@ export default class NewMenu extends View {
     this.handle.focus();
     const space = shownSpace();
     this.folder = props()?.computer ? "" : props()?.folder ?? space?.folder;
+    // herdr-ben: Herdr's check takes 1–2 s on Windows (PowerShell looks up ~19 agent
+    // names) and is cached only a minute. Show the last list at once, per machine
+    // (shared `over9k-new-menu.agents`), and swap in the fresh one when it's back.
+    const on = props()?.machine ?? (props()?.folder ? null : space?.machine);
+    const kept = shared(AGENTS_KEY)?.[on ?? ""];
+    if (Array.isArray(kept)) this.agents = kept;
     cx.spawn(async cx => {
-      const on = props()?.machine ?? (props()?.folder ? null : space?.machine);
-      try { this.agents = await knownAgents({ on }); }
-      catch { this.failed = true; }
+      try {
+        this.agents = await knownAgents({ on });
+        const all = shared(AGENTS_KEY) ?? {};
+        if (JSON.stringify(all[on ?? ""]) !== JSON.stringify(this.agents))
+          setShared(AGENTS_KEY, { ...all, [on ?? ""]: this.agents });
+      }
+      catch { if (!this.agents.length) this.failed = true; }
       cx.notify();
     });
     // A project with no space gets the worktree rows too, when it's a git repo.
