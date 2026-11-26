@@ -32,7 +32,15 @@ How Over9k is meant to look and behave: `docs/over9k-RECIPE.md`.
 ## Changes vs. upstream 0.2.1
 - To-do and Timeline removed: no `todos`/`prompts` blocks in `layouts/ben.json`; their
   buttons removed from `mods/over9k-tabs/main.js`. (`over9k-todos`, `over9k-prompts` still
-  in `mods/` but unused; Options still has their pages.)
+  in `mods/` but unused.)
+- `over9k-options` (Help & options), named "Extension Settings" (its title and the
+  footer entry in `over9k-footer`), trimmed to what `ben` uses: Options has Session
+  footer (Claude's status line only; the switch runs `setup.sh` through Git's
+  `sh.exe` on Windows, so it works now), Closing (`askIdle`), Look, Logo. Help has
+  Resume and Session footer. Gone: Folders and setup mode (`props.setup` from the
+  unused `over9k` mod is ignored), Space/Agent/Subagent rows, Usage, To-do,
+  Timeline, Antigravity, hand-off, Over9k's own updates (they'd pull upstream over
+  this fork), `folder-pick.js`. Old keys stay unused in shared `sidebar.options`.
 - Over9k's usage block (`usage`, mod `over9k-usage`) removed from `layouts/ben.json`;
   `usage-limits` in the status row replaces it. (`over9k-usage` still in `mods/` but
   unused in `ben`.) The earlier `claude-usage` sidebar card (PostHog/herdr) was removed
