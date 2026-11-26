@@ -8,10 +8,16 @@
 in=$(cat)
 t=${HC_TERMINAL_ID:-}
 case "$t" in ""|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+# A background session (Claude's daemon) runs with the env of whichever terminal started the
+# daemon, not the one showing it: its HC_TERMINAL_ID would map the wrong terminal. The
+# sidebar finds those by name instead (views/plan.js, daemon roster + job files). Known by
+# the worker's env, or by its job folder (~/.claude/jobs/<first 8 of the id>, made at dispatch).
+[ -z "${CLAUDE_BG_SESSION_CREDENTIAL:-}" ] || exit 0
 # A sub-agent's own start carries agent_id: its parent's row keeps the parent's list.
 case "$in" in *'"agent_id"'*) exit 0 ;; esac
 s=$(printf '%s' "$in" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p')
 [ -n "$s" ] || exit 0
+[ ! -e "$HOME/.claude/jobs/${s%%-*}" ] || exit 0
 d="$HOME/.cache/claude-plan"
 mkdir -p "$d" "$HOME/.claude/tasks" "$HOME/.cache/claude-pr" 2>/dev/null
 printf '{"session":"%s","at":%s}\n' "$s" "$(date +%s)" > "$d/$t.json.$$" && mv -f "$d/$t.json.$$" "$d/$t.json"

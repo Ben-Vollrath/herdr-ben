@@ -11,6 +11,10 @@
 in=$(cat)
 t=${HC_TERMINAL_ID:-}
 case "$t" in ""|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+# A background session's HC_TERMINAL_ID is the terminal that started Claude's daemon, not
+# the one showing it (see session-hook.sh): its PRs would land on the wrong row. Not shown.
+# Known by the worker's env or its job folder (~/.claude/jobs/<first 8 of the session id>).
+[ -z "${CLAUDE_BG_SESSION_CREDENTIAL:-}" ] || exit 0
 case "$in" in *'gh pr create'*) ;; *) exit 0 ;; esac
 # The URLs gh printed: what follows "tool_response" (not the command itself).
 case "$in" in *'"tool_response"'*) out=${in#*\"tool_response\"} ;; *) exit 0 ;; esac
@@ -18,6 +22,7 @@ urls=$(printf '%s' "$out" | grep -oE 'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-
 [ -n "$urls" ] || exit 0
 s=$(printf '%s' "$in" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_-]*\)".*/\1/p')
 [ -n "$s" ] || exit 0
+[ ! -e "$HOME/.claude/jobs/${s%%-*}" ] || exit 0
 d="$HOME/.cache/claude-pr"
 f="$d/$t"
 mkdir -p "$d" 2>/dev/null

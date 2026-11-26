@@ -9,13 +9,20 @@
 //   ~/.cache/claude-plan/<terminal>.json  {session}: which session runs in which Herdr
 //       terminal (Herdr doesn't know), written by ../plan/session-hook.sh on every session
 //       start (also /clear: a new session, an empty plan).
-// Both folders are watched; a change re-reads only that terminal's file or that session's list.
+//   Background sessions (Claude Code's daemon: `/resume` of one "running in the background",
+//       or one sent there) run in a worker whose hooks carry the env of whichever terminal
+//       started the daemon, so the hook can't say where they're shown (it skips them). A
+//       terminal shows one when its title is that session's name: ~/.claude/daemon/roster.json
+//       lists the live workers, ~/.claude/jobs/<short>/state.json has each one's {name,
+//       sessionId, cwd}. A terminal whose title and folder match exactly one of them gets
+//       that session; else the hook's file counts.
+// The folders are watched; a change re-reads only that terminal's file or that session's list.
 // Task ids count up from 1 and files have no listing here, so a list is read by id until
 // MISSES ids in a row are missing (a deleted task leaves a gap), from .highwatermark when
 // Claude kept one.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { home, readTextFile, watchFolder, checking, focused } from "herdr";
+import { home, readTextFile, watchFolder, checking, focused, agents, panes } from "herdr";
 import { TEXT, Icon } from "./ui.js";
 
 const MISSES = 3;
@@ -26,6 +33,12 @@ const CARD_W = 300;
 const slash = (p) => String(p ?? "").replace(/\\/g, "/");
 const ADDRESS = /^[A-Za-z0-9_-]+$/;
 const SESSION = /^[A-Za-z0-9_-]+$/;
+// Background job names are read again at most this often while a Claude terminal's title
+// matches none of them (a job renamed itself; the roster only changes on spawn/retire).
+const BG_REREAD = 15000;
+// A title as Claude sets it may lead with a status glyph ("✳ name").
+const bare = (t) => String(t ?? "").trim().replace(/^[^\p{L}\p{N}]+/u, "").trim();
+const folderKey = (p) => slash(p).replace(/\/+$/, "").toLowerCase();
 
 // What's focused and shown, to close an open card when it changes.
 function where() {
@@ -47,6 +60,9 @@ export class Plans {
     this.sessionOf = new Map(); // terminal address -> session id (null: none known)
     this.tasksOf = new Map(); // session id -> tasks, sorted by id
     this.asked = new Set(); // addresses whose mapping file was read (or is being read)
+    this.bg = []; // live background sessions: [{ short, session, name, cwd }]
+    this.bgAt = 0; // when the job files were last read
+    this.bgReading = false;
     this.open = null; // { address, shown }: the card shown (shown: its entrance has run)
     this.overRow = null; // the row under the pointer
     this.overCard = false;
@@ -57,9 +73,68 @@ export class Plans {
     const h = slash(home()).replace(/\/$/, "");
     this.mapDir = `${h}/.cache/claude-plan`;
     this.taskDir = `${h}/.claude/tasks`;
+    this.daemonDir = `${h}/.claude/daemon`;
+    this.jobDir = `${h}/.claude/jobs`;
     this.cx = cx;
     this.watch(cx, this.mapDir, (paths) => this.mapChanged(paths));
     this.watch(cx, this.taskDir, (paths) => this.tasksChanged(paths));
+    this.watch(cx, this.daemonDir, (paths) => {
+      if (paths === null || paths.some((p) => p.endsWith("/roster.json") || p === this.daemonDir)) this.readBackground();
+    });
+  }
+
+  // The live background sessions: workers in the daemon's roster, each named by its job file
+  // (the name it has now; the roster keeps the one it started with).
+  async readBackground() {
+    if (this.bgReading) return;
+    this.bgReading = true;
+    try {
+      const roster = parse(await readTextFile(`${this.daemonDir}/roster.json`).catch(() => null));
+      const workers = roster?.workers && typeof roster.workers === "object" ? roster.workers : {};
+      const bg = [];
+      for (const [short, w] of Object.entries(workers)) {
+        if (!SESSION.test(short) || w?.dispatch?.source === "spare") continue;
+        const job = parse(await readTextFile(`${this.jobDir}/${short}/state.json`).catch(() => null));
+        const session = job?.sessionId ?? w?.sessionId;
+        const name = job?.name ?? w?.dispatch?.seed?.name;
+        if (typeof session !== "string" || !SESSION.test(session) || typeof name !== "string" || !bare(name)) continue;
+        bg.push({ short, session, name: bare(name), cwd: folderKey(job?.cwd ?? w?.cwd ?? "") });
+      }
+      this.bgAt = Date.now();
+      const was = JSON.stringify(this.bg);
+      this.bg = bg;
+      if (JSON.stringify(bg) === was) return;
+      for (const b of bg) if (!this.tasksOf.has(b.session)) await this.readTasks(b.session);
+      this.notify();
+    } finally {
+      this.bgReading = false;
+    }
+  }
+
+  // The background session a terminal shows (its title is that session's name), or null.
+  background(address, title) {
+    if (!this.bg.length) return null;
+    const t = bare(title);
+    if (!t) return null;
+    const named = this.bg.filter((b) => b.name === t);
+    if (!named.length) {
+      if (Date.now() - this.bgAt > BG_REREAD) this.readBackground();
+      return null;
+    }
+    if (named.length === 1 && !named[0].cwd) return named[0].session;
+    let cwd = null;
+    try {
+      cwd = panes().find((p) => p.terminal === address)?.cwd ?? null;
+    } catch {
+      cwd = null;
+    }
+    const here = cwd ? named.filter((b) => !b.cwd || b.cwd === folderKey(cwd)) : named;
+    return here.length === 1 ? here[0].session : null;
+  }
+
+  // The session a local terminal runs: a background one it shows, else the hook's.
+  sessionFor(address, title) {
+    return this.background(address, title) ?? this.sessionOf.get(address) ?? null;
   }
 
   // One folder watched for as long as the sidebar lives; a missing folder (no Claude session
@@ -95,7 +170,7 @@ export class Plans {
 
   tasksChanged(paths) {
     const all = paths === null || paths.some((p) => p === this.taskDir || p === `${this.taskDir}/`);
-    const sessions = new Set(this.sessionOf.values());
+    const sessions = new Set([...this.sessionOf.values(), ...this.bg.map((b) => b.session)]);
     const which = all
       ? [...sessions]
       : [...new Set(paths.map((p) => p.slice(this.taskDir.length + 1).split("/")[0]))].filter((s) => sessions.has(s));
@@ -161,7 +236,7 @@ export class Plans {
       this.readSession(a.address);
       return null;
     }
-    const s = this.sessionOf.get(a.address);
+    const s = this.sessionFor(a.address, a.title);
     const tasks = s ? this.tasksOf.get(s) : null;
     if (!tasks?.length) return null;
     const done = tasks.filter((x) => x.status === "completed").length;
@@ -175,7 +250,13 @@ export class Plans {
       this.readSession(address);
       return null;
     }
-    return this.sessionOf.get(address) ?? null;
+    let title = null;
+    try {
+      title = agents().find((x) => x.address === address)?.title ?? null;
+    } catch {
+      title = null;
+    }
+    return this.sessionFor(address, title);
   }
 
   // Open and close by hand (a HoverCard's own box around its trigger doesn't take the row's
