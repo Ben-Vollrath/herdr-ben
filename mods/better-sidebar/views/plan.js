@@ -18,8 +18,8 @@
 //       that session; else the hook's file counts.
 // The folders are watched; a change re-reads only that terminal's file or that session's list.
 // Task ids count up from 1 and files have no listing here, so a list is read by id until
-// MISSES ids in a row are missing (a deleted task leaves a gap), from .highwatermark when
-// Claude kept one.
+// MISSES ids in a row past .highwatermark are missing (a deleted task leaves a gap). Claude
+// keeps that mark when it deletes a finished list: the next list goes on from mark + 1.
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
 import { home, readTextFile, watchFolder, checking, focused, agents, panes } from "herdr";
@@ -193,7 +193,10 @@ export class Plans {
     const mark = Number.parseInt((await read(".highwatermark")) ?? "", 10);
     const tasks = [];
     let missed = 0;
-    for (let id = 1; id <= MAX_ID; id++) {
+    // .highwatermark is the last id of an earlier list (Claude deleted it): a new list in the
+    // same session goes on from mark + 1, so every id up to the mark may be missing.
+    const top = (mark > 0 ? mark : 0) + MAX_ID;
+    for (let id = 1; id <= top; id++) {
       const v = parse(await read(`${id}.json`));
       if (v && typeof v.subject === "string") {
         missed = 0;
@@ -204,7 +207,7 @@ export class Plans {
           status: ["pending", "in_progress", "completed"].includes(v.status) ? v.status : "pending",
           blockedBy: Array.isArray(v.blockedBy) ? v.blockedBy.map(String) : [],
         });
-      } else if (++missed >= MISSES && !(id < mark)) break;
+      } else if (++missed >= MISSES && !(id <= mark)) break;
     }
     const before = this.tasksOf.get(session) ?? null;
     const was = JSON.stringify(before);
