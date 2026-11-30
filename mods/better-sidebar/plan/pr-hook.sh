@@ -4,7 +4,7 @@
 # not on whichever session happens to sit in a folder that is on the PR's branch.
 # Acts only on a `gh pr create` whose output names https://github.com/<owner>/<repo>/pull/<n>.
 # Appends to ~/.cache/claude-pr/<terminal> (lines, each once):
-#   s <session id>        a session of this terminal (session-hook.sh adds the next after /clear)
+#   s <session id>        a session of this terminal (session-hook.sh adds it after compact/resume)
 #   pr <owner>/<repo>#<n>  a PR one of them created
 # A sub-agent's PR counts for its terminal. Outside Herdr (no HC_TERMINAL_ID) it does nothing.
 # Plain sh (no jq), no pipe whose reader quits early: it runs after every Bash call.
