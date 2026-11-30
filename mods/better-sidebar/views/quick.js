@@ -97,7 +97,7 @@ export class Quick {
     const two = (n) => String(n).padStart(2, "0");
     const branch = `claude/${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
     const where = there ? { space: there.id } : { folder: item.folder, machine: item.machine ?? null };
-    openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 280, props: { ...where, branch, tab: c.name, argv: c.run } });
+    openOverlay({ mod: "ben-worktree", kind: "dialog", width: 460, height: 280, props: { ...where, branch, tab: c.name, argv: c.run } });
   }
 
   render(t, avatarOf) {

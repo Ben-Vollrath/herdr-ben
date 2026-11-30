@@ -81,7 +81,8 @@ function items(p, git) {
         ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
         ...folderItem(spaces().find((s) => s.id === tg.id)),
-        ...listItems(spaces().find((s) => s.id === tg.id)?.folder),
+        // herdr-ben: better-sidebar opens this with lists: false (no Over9k projects list there).
+        ...(p.lists === false ? [] : listItems(spaces().find((s) => s.id === tg.id)?.folder)),
         ["Close", "close-ask", { spaces: [tg.id] }],
       ];
     // Rows picked in over9k (Shift/Cmd/Ctrl+click): close them all, or
@@ -257,7 +258,7 @@ export default class Menu extends View {
     const it = items(props(), this.git)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);
-    if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
+    if (it[1] === "worktree") openOverlay({ mod: "ben-worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else if (it[1] === "close-ask") closeAsk(it[2]);
     else if (it[1] === "project.open") openOverlay({ mod: "over9k-new-menu", kind: "popup", width: 340, height: 640, props: it[2] });
     else if (it[1] === "folder.reveal") exec("sh", ["-c", REVEAL, "sh", it[2].folder]).catch(() => null);
