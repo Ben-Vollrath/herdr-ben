@@ -393,13 +393,19 @@ export class Spaces {
   }
 
   menu(w) {
+    // herdr-ben: the checkout this list already read goes along ("main" /
+    // "linked" / null = no repo), so the worktree items show from the start;
+    // left out while unknown, then the menu asks git itself.
+    const key = checkoutKey(w, panes());
+    const g = this.git[key];
+    const git = key in this.git ? (g ? (g.linked ? "linked" : "main") : null) : undefined;
     // A popup is as tall as its items; height is only the most.
     openOverlay({
       mod: "over9k-menu", // herdr-ben: its Remove worktree opens ben-worktree
       kind: "popup",
       width: 200,
       height: 260,
-      props: { tab: "space", target: { id: w.id }, lists: false },
+      props: { tab: "space", target: { id: w.id }, lists: false, ...(git === undefined ? {} : { git }) },
     });
   }
 

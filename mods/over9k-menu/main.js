@@ -241,12 +241,14 @@ function shortcut(name, args) {
 export default class Menu extends View {
   init(_props, cx) {
     this.at = 0;
-    this.git = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
     const p = props();
+    // herdr-ben: a caller that knows the checkout passes it (prop `git`:
+    // "main" | "linked" | null), so the worktree items are there at once.
+    this.git = p?.git === undefined ? null : p.git;
     const space = p?.tab === "space" && spaces().find((s) => s.id === p.target?.id);
-    const folder = space && place(space);
+    const folder = space && p.git === undefined && place(space);
     if (folder)
       cx.spawn(async (cx) => {
         this.git = await checkout(folder, space.machine).catch(() => null);
