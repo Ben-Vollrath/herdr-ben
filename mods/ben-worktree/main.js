@@ -272,11 +272,23 @@ export default class Worktree extends View {
     const lock = checkout?.find((field) => field === "locked" || field.startsWith("locked "));
     if (lock) return lock === "locked" ? "This worktree is locked." : `This worktree is locked: ${lock.slice(7)}`;
 
-    if (s?.id) {
-      const tabs = new Set(s.tabs.map((tab) => tab.id));
-      this.closingTerminals = family(panes().filter((p) => p.terminal && tabs.has(p.tab)).map((p) => p.terminal));
-      run("space.close", { id: s.id, confirmed: true });
-    } else if (this.closingTerminals) this.closingTerminals = family([...this.closingTerminals]);
+    const tabs = new Set((s?.tabs ?? []).map((tab) => tab.id));
+    const own = panes().filter((p) => p.terminal && tabs.has(p.tab)).map((p) => p.terminal);
+    this.closingTerminals = family([...own, ...(this.closingTerminals ?? [])]);
+    // herdr-ben: helpers an agent started (`hc run`, e.g. a dev server) can
+    // outlive their parent, so closing the space leaves them running in the
+    // checkout. End them, and any hidden terminal still in the folder (also
+    // when the dialog opens again after its space is gone). A terminal shown
+    // in another space's pane is left alone.
+    const inside = (dir) => { const d = String(dir ?? "").replace(/\\/g, "/"); return d === this.repo.top || d.startsWith(this.repo.top + "/"); };
+    const elsewhere = new Set(panes().filter((p) => p.terminal && !tabs.has(p.tab)).map((p) => p.terminal));
+    for (const t of terminals()) {
+      if (t.state !== "live" || own.includes(t.address) || elsewhere.has(t.address)) continue;
+      if (!this.closingTerminals.has(t.address) && !(!this.on && inside(t.cwd))) continue;
+      this.closingTerminals.add(t.address);
+      run("terminal.kill", { terminal: t.address });
+    }
+    if (s?.id) run("space.close", { id: s.id, confirmed: true });
     // Closing the space queues the kills. Wait for its programs to stop writing.
     const deadline = Date.now() + 10_000;
     while (this.closingTerminals?.size && terminals().some((t) => t.state === "live" && this.closingTerminals.has(t.address))) {
