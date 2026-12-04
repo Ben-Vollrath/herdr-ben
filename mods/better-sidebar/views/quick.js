@@ -115,7 +115,7 @@ export class Quick {
         .h(26)
         .max_w(150)
         .pl(4)
-        .pr(hovered ? 2 : 8)
+        .pr(4)
         .gap(6)
         .items_center()
         .rounded(7)
@@ -139,13 +139,16 @@ export class Quick {
         })
         .child(there ? avatarOf(there) : avatarOf({ id: null, name }, item.color ?? null))
         .child(div().min_w(0).truncate().text_size(TEXT.label).text_color(there ? t.foreground : t.muted).child(name))
-        .when(Boolean(c?.icon) && !hovered, (el) => el.child(pic()))
-        .when(hovered, (el) =>
-          el.child(rowButton(`quick-remove-${i}`, CLOSE_ICON, 10, "Remove from quick access", t, (cx) => {
-            this.hovered = null;
-            this.remove(item);
-            cx.notify();
-          })),
+        // One 18px slot for the icon or, while hovered, the x: the chip keeps its width. A
+        // wider chip wrapped to the next line, lost the hover, shrank back: an endless jiggle.
+        .child(
+          hovered
+            ? rowButton(`quick-remove-${i}`, CLOSE_ICON, 10, "Remove from quick access", t, (cx) => {
+                this.hovered = null;
+                this.remove(item);
+                cx.notify();
+              })
+            : h_flex().size(18).flex_none().items_center().justify_center().children(c?.icon ? [pic()] : []),
         );
     };
     return v_flex()
