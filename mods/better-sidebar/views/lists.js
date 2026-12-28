@@ -32,16 +32,16 @@ export class Lists {
     this.quick = new Quick();
     this.spaces.quick = this.quick;
     if (!checking()) this.quick.load(cx);
-    if (!checking()) this.over9kDuties(cx);
+    if (!checking()) this.layoutDuties(cx);
     const saved = localStorage.getItem("lists.tab");
     this.tab = TABS.includes(saved) ? saved : "spaces";
   }
 
-  // herdr-ben: what Over9k's sidebar did beyond its list, now that this one replaces it in
-  // ben: the keys (keys.ben.json) Ctrl+Tab "better-sidebar.switcher" (over9k-switcher),
-  // Ctrl+Shift+W "close-tab" and Ctrl+Shift+X "close-pane" (asking first, as Over9k does),
-  // and the most-recently-focused agents the switcher sorts by (shared "over9k.recentAgents").
-  over9kDuties(cx) {
+  // herdr-ben: what the herdr-ben sidebar did beyond its list, now that this one replaces it in
+  // ben: the keys (keys.ben.json) Ctrl+Tab "better-sidebar.switcher" (herdr-ben-switcher),
+  // Ctrl+Shift+W "close-tab" and Ctrl+Shift+X "close-pane" (asking first, as herdr-ben does),
+  // and the most-recently-focused agents the switcher sorts by (shared "herdr-ben.recentAgents").
+  layoutDuties(cx) {
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -56,7 +56,7 @@ export class Lists {
   command(c) {
     if (c === "switcher") {
       this.trackRecent();
-      openOverlay({ mod: "over9k-switcher", kind: "dialog", width: 460, height: Math.min(520, 12 + 35 * Math.max(1, agents().length)) });
+      openOverlay({ mod: "herdr-ben-switcher", kind: "dialog", width: 460, height: Math.min(520, 12 + 35 * Math.max(1, agents().length)) });
     }
     if (c === "close-tab") { const f = focused(); if (f?.tab) closeAsk({ tabs: [f.tab] }); }
     if (c === "close-pane") { const f = focused(); if (f?.pane) closeAsk({ panes: [f.pane] }); }
@@ -67,9 +67,9 @@ export class Lists {
     const all = agents();
     const now = all.find((a) => a.focused)?.address;
     const live = new Set(all.map((a) => a.address));
-    const was = shared("over9k.recentAgents") ?? [];
+    const was = shared("herdr-ben.recentAgents") ?? [];
     const next = [...(now ? [now] : []), ...was.filter((x) => x !== now && live.has(x))];
-    if (JSON.stringify(next) !== JSON.stringify(was)) setShared("over9k.recentAgents", next);
+    if (JSON.stringify(next) !== JSON.stringify(was)) setShared("herdr-ben.recentAgents", next);
   }
 
   pick(tab, cx) {

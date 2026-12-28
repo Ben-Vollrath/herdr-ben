@@ -1,28 +1,28 @@
-// herdr-ben: Over9k's session actions in this sidebar: + on a space opens Over9k's new menu
-// for it (a terminal or an agent), right-click on a session opens Over9k's session menu, and
-// the x on a hovered session closes it, asking first as Over9k does (close-plan.js, copied
-// from over9k: mods can't import from each other). The menus are the over9k-* mods.
+// herdr-ben: the session actions in this sidebar: + on a space opens herdr-ben's new menu
+// for it (a terminal or an agent), right-click on a session opens herdr-ben's session menu, and
+// the x on a hovered session closes it, asking first as herdr-ben does (close-plan.js, copied
+// from herdr-ben: mods can't import from each other). The menus are the herdr-ben-* mods.
 import { h_flex } from "gpui-base";
 import { run, openOverlay } from "herdr";
 import { plan, asks } from "./close-plan.js";
 import { Icon } from "./ui.js";
 
 // Closes the picked { spaces, tabs, panes }; asks first when a whole space or a working
-// agent would end (over9k-close), else at once.
+// agent would end (herdr-ben-close), else at once.
 export function closeAsk(picked) {
   const p = plan(picked);
   if (!asks(p)) for (const c of p.commands) run(c.name, c.args);
-  else openOverlay({ mod: "over9k-close", kind: "dialog", width: 380, height: 150, props: picked });
+  else openOverlay({ mod: "herdr-ben-close", kind: "dialog", width: 380, height: 150, props: picked });
 }
 
 export function sessionMenu(pane, terminal) {
-  openOverlay({ mod: "over9k-menu", kind: "popup", width: 220, height: 300, props: { tab: "pane", target: { pane, terminal } } });
+  openOverlay({ mod: "herdr-ben-menu", kind: "popup", width: 220, height: 300, props: { tab: "pane", target: { pane, terminal } } });
 }
 
 // The menu is for this space without showing it: the shown space stays until a session
-// is picked there (over9k-new-menu's `space` prop); Esc leaves everything as it was.
+// is picked there (herdr-ben-new-menu's `space` prop); Esc leaves everything as it was.
 export function newSession(space) {
-  openOverlay({ mod: "over9k-new-menu", kind: "popup", width: 340, height: 640, props: { space: space.id } });
+  openOverlay({ mod: "herdr-ben-new-menu", kind: "popup", width: 340, height: 640, props: { space: space.id } });
 }
 
 // A small icon button that keeps its press from the row under it (rows select on mouse-up).

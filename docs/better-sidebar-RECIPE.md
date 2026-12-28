@@ -2,8 +2,6 @@
 
 A replacement spaces sidebar for a person's existing Herdr layout. It requires Herdr Desktop 0.1.16 or newer. Each space name has its current Git branch quietly beside it and the checkout's pull request at the right, with a state-specific icon, number, and color, queried through the local GitHub CLI. Worktree spaces nest under their repository's main-checkout space.
 
-![Better Sidebar](preview.png)
-
 ## What you see
 
 A full-height theme-chrome sidebar with a 31px header labeled Spaces and a plus button. The body scrolls vertically. Main space rows are 30px high; nested worktrees are 28px. A row with PR status gets 22px extra height. Active rows use the theme's selected background; other rows highlight on hover.

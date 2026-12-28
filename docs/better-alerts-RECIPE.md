@@ -2,8 +2,6 @@
 
 System notifications on macOS and Linux for a person directing agents in Herdr: an agent that needs them, or finishes while they're looking elsewhere, posts one saying what it asked or did, and clicking it opens that agent. Judge any addition by whether it gets the person back to an agent that's waiting, without noise.
 
-![Better Alerts](preview.png)
-
 ## What you see
 
 Nothing in Herdr's window. The mod renders an empty `div`, so its floating block takes no room. On the desktop, a notification from `Herdr` with Herdr's icon:

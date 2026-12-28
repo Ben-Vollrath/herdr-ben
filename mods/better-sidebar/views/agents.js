@@ -681,7 +681,7 @@ export class Agents {
         cx.notify();
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
-      // herdr-ben: Over9k's session menu, and its x while hovered.
+      // herdr-ben: the session menu, and its x while hovered.
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
         this.plans?.dismiss(cx);
@@ -735,7 +735,7 @@ export class Agents {
       ? { icon: head.icon, tint: !head.color }
       : { icon: icons[mods[0]?.mod], tint: true };
     const pic = icon(l?.program, 16, t.dim) ?? icon(pub, 16, t.dim);
-    // herdr-ben: Over9k's session menu on a terminal tab, and an x while hovered.
+    // herdr-ben: the session menu on a terminal tab, and an x while hovered.
     const hoverKey = `tab:${tab.id}`;
     const hovered = this.hovered === hoverKey;
     return h_flex()

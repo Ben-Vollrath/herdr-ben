@@ -7,8 +7,6 @@ tight, the time to reset. OpenCode and Pi, which have no limits, show the tokens
 they spent today and over 7 days. Hover it for the details and to choose what shows
 on the bar and in the panel. The only key it reads is the OpenCode Go key.
 
-![Usage limits](preview.png)
-
 ## What you see
 
 - A block at the right end of the status bar (28px high, `chrome` background,

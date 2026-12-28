@@ -2,8 +2,6 @@
 
 Cmd-click a source path printed by an agent and edit the file beside its terminal. Open another path in the same tab to add it to the editor's file strip. Show the shortest distinguishing parent on same-named tabs and the machine for identical paths. Offer **Reveal Active File in Files** from the palette. Markdown has a formatting toolbar. Preview Markdown, images, PDF, CSV, SVG and HTML in the pane.
 
-![A Markdown file in the editor and its rendered preview](preview.png)
-
 ## What you see
 
 Use a split pane with tabs across the top, a dot beside unsaved files, a find bar when requested, and text at the terminal's font size. A thin strip at the right maps additions, deletions and edits since the last commit. The pane header follows the selected filename unless the user has named the pane. The footer shows disk size, live text counts and line endings, PDF page count, CSV dimensions, and image dimensions where available.

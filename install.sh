@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copies this repo's layouts, mods and keys into the Herdr app's home (repo -> app).
 # Only touches what lives in this repo: layouts/<name>.json (+ .svg), mods/<name>/
-# (the Over9k fork over9k* and my own ben-*), and the key sections in keys.ben.json.
+# (herdr-ben*, ben-* and the others), and the key sections in keys.ben.json.
 # Herdr reloads them within a second; no restart needed.
 #   sh install.sh            install everything
 #   sh install.sh --dry-run  only show what would be copied

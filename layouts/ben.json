@@ -1,8 +1,4 @@
 {
-  "cloned_from": {
-    "name": "over9k",
-    "version": "0.2.1"
-  },
   "id": "root",
   "type": "row",
   "children": [
@@ -14,7 +10,7 @@
           "id": "brand",
           "type": "block",
           "content": {
-            "mod": "over9k-footer"
+            "mod": "herdr-ben-footer"
           },
           "size": {
             "px": 46
@@ -45,7 +41,7 @@
           "id": "sidebar-footer",
           "type": "block",
           "content": {
-            "mod": "over9k-footer",
+            "mod": "herdr-ben-footer",
             "props": {
               "footer": true
             }
@@ -71,7 +67,7 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "over9k-tabs"
+            "mod": "herdr-ben-tabs"
           },
           "size": {
             "px": 42
@@ -222,7 +218,7 @@
     12,
     16
   ],
-  "terminal_menu": "over9k-menu",
+  "terminal_menu": "herdr-ben-menu",
   "link_handlers": [
     "editor-links"
   ],

@@ -2,8 +2,6 @@
 
 A side panel beside Files and Changes that lists the GitHub issues of the repository the focused terminal is in, with the issue numbers that terminal mentions at the top, and a GitHub-style dialog to read an issue, comment, edit its labels, assign yourself, close and reopen it.
 
-![Herdr Issues](preview.png)
-
 ## What you see
 
 - **The Issues button**, at the right end of the tab bar after Files and Changes: a 26px pill with a circle-dot icon and "Issues", `selected` while its panel shows, `chrome` otherwise, like the tab bar's own panel buttons.

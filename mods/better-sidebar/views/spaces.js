@@ -401,7 +401,7 @@ export class Spaces {
     const git = key in this.git ? (g ? (g.linked ? "linked" : "main") : null) : undefined;
     // A popup is as tall as its items; height is only the most.
     openOverlay({
-      mod: "over9k-menu", // herdr-ben: its Remove worktree opens ben-worktree
+      mod: "herdr-ben-menu", // herdr-ben: its Remove worktree opens ben-worktree
       kind: "popup",
       width: 200,
       height: 260,
@@ -1085,7 +1085,7 @@ export class Spaces {
       )
       .child(this.branchName(g, w.name, t))
       .child(this.gitTail(g, w.active, t, this.under ? null : w))
-      // herdr-ben: + while hovered: Over9k's new menu (a terminal or an agent) for this space.
+      // herdr-ben: + while hovered: the new menu (a terminal or an agent) for this space.
       .when(Boolean(this.under) && this.hoverSpace === w.id, (el) =>
         el.child(rowButton(`space-add-${w.id}`, PLUS_ICON, 12, "New session here", t, () => newSession(w))),
       )
