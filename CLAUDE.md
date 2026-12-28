@@ -31,6 +31,7 @@ How the `herdr-ben*` mods are meant to look and behave: `docs/herdr-ben-RECIPE.m
 | `docs/*-RECIPE.md` | How each part should look and behave |
 | `licenses/` | Origins, licences and notices of the forked mods |
 | `README.md` | What the repo is, how to install it |
+| `docs/screenshots/` | README screenshots, demo data only (never the real window). Taken in a second Herdr: `HERDR_APP_HOME` and `HC_SESSION` of its own, `HOME`/`USERPROFILE` in a throwaway folder (the app home must be inside it), stub `gh.exe`/`claude.exe` first on the PATH |
 | `install.sh` | repo -> app: layouts, every mod in `mods/` (app's `jsconfig.json`/`*.d.ts` and runtime `.cache/`/`node_modules/` kept), keys merge, then `herdr-app check` + status |
 | `collect.sh` | app -> repo: live edits of the layouts/mods in this repo, plus new `mods/ben-*` (without `.cache/`/`node_modules/`) |
 

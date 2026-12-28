@@ -3,7 +3,7 @@
 My setup for the [Herdr](https://herdr.dev) desktop app: one layout and the mods behind it,
 built for running several Claude Code sessions side by side on Windows.
 
-<p align="center"><img src="layouts/ben.svg" alt="Sketch of the ben layout: sidebar, tabs, terminal panes, status row" width="560"></p>
+![The ben layout: spaces and agents on the left, a Claude Code session, the issues panel](docs/screenshots/overview.png)
 
 ## What it does
 
@@ -13,13 +13,26 @@ built for running several Claude Code sessions side by side on Windows.
 - Each session shows the pull requests it opened, with their state.
 - Quick access chips: click for a new Claude tab, right-click for Claude in a fresh worktree.
 
+<img src="docs/screenshots/plan.png" alt="A session's task list, shown while hovering its row in the sidebar" width="560">
+
 **Files and editing**
 - A file editor pane with tabs, find and replace, Git change marks and drafts that survive restarts.
 - Previews for Markdown, CSV, SVG, images and HTML.
 - Opens from the Files panel, or with Ctrl-click on a path in a terminal.
 
+![A changed file open in the editor beside the terminal](docs/screenshots/editor.png)
+
+<details>
+<summary>Markdown preview</summary>
+
+![A README rendered in the editor pane](docs/screenshots/markdown.png)
+
+</details>
+
 **GitHub issues**
 - A side panel for the current repo: filter, read, comment, label, assign, close.
+
+![An issue open in its dialog](docs/screenshots/issue.png)
 
 **Status row**
 - Claude plan limits, always visible; hover for details.
@@ -28,6 +41,8 @@ built for running several Claude Code sessions side by side on Windows.
 **In the background**
 - Windows notifications when an agent needs you or finishes. Clicking one opens that agent.
 - Claude sessions resume by themselves after a reboot.
+
+The projects, people and numbers in these screenshots are made up.
 
 ## Requirements
 
