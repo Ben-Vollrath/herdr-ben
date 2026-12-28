@@ -1,7 +1,11 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, run, setShared } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, run, setShared, openOverlay } from "herdr";
+
+// herdr-ben: files a click in this panel keeps here instead of opening in file-editor (the
+// binaries it can't show; the same list as editor-links' BINARY).
+const EDITOR_SKIPS = /\.(psd|sketch|fig|zip|gz|tgz|bz2|xz|zst|7z|rar|dmg|pkg|iso|exe|dll|so|dylib|a|o|class|jar|wasm|pyc|woff2?|ttf|otf|eot|mp3|mp4|m4a|mov|avi|mkv|webm|wav|flac|ogg|sqlite3?|db)$/i;
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -56,6 +60,43 @@ function location() {
 const key = () => JSON.stringify(location());
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000;
+// herdr-ben: how many unopened folders one read-ahead lists.
+const READ_AHEAD = 60;
+
+// herdr-ben: several folders listed by one shell, here through Git's sh.exe on Windows
+// (~0.3 s for a handful of folders) instead of a PowerShell per folder (~1.4 s each).
+// Output: `D\0<n>\0` starts the n-th folder, `E\0<n>\0` says it isn't a folder, then
+// `<d|f>\0<name>\0` for each of its entries (at most 501, `.git` left out).
+const GIT_SH = "C:/Program Files/Git/bin/sh.exe";
+const LIST = 'i=0; for d in "$@"; do i=$((i+1)); if [ ! -d "$d" ]; then printf "E\\0%s\\0" "$i"; continue; fi; printf "D\\0%s\\0" "$i"; n=0; for p in "$d"/* "$d"/.[!.]* "$d"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; done';
+// A quote as '"'"' (not '\''): the backslash doesn't survive into Git's sh.exe (`it's` missed).
+const shq = a => `'${String(a).replace(/'/g, `'"'"'`)}'`;
+
+// Each of `paths` as its entries, or an Error, in the same order.
+async function directories(paths, on) {
+  if (!paths.length) return [];
+  let r;
+  try {
+    // A native program starting sh.exe has its unquoted arguments glob-expanded, so the
+    // folders go into the script, single-quoted.
+    r = !on && window()?.platform === "windows"
+      ? await exec(GIT_SH, ["-c", `set -- ${paths.map(p => shq(p.replace(/\\/g, "/"))).join(" ")}\n${LIST}`], { timeout: 20000 })
+      : await exec("sh", ["-c", LIST, "files", ...paths], { on });
+  } catch (e) {
+    if (on && !String(e).includes("cannot start sh: program not found")) throw e;
+    return Promise.all(paths.map(p => directory(p, on).catch(e => e instanceof Error ? e : new Error(String(e)))));
+  }
+  if (r.code !== 0 && !r.stdout) throw new Error(r.stderr || "Cannot list this folder");
+  const out = paths.map(() => new Error("Cannot list this folder")), fields = r.stdout.split("\0");
+  let list = null;
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const a = fields[i], b = fields[i + 1];
+    if (a === "D") { list = []; out[Number(b) - 1] = list; }
+    else if (a === "E") { list = null; out[Number(b) - 1] = new Error("This folder is no longer there"); }
+    else if (list) list.push({ name: b, dir: a === "d" });
+  }
+  return out;
+}
 
 async function directory(path, on) {
   const windowsDirectory = async () => {
@@ -126,13 +167,49 @@ export default class Files extends View {
     return this.context === context && key() === context.key;
   }
 
-  async loadFolder(path, context) {
+  // herdr-ben: the folders (relative paths, "" the root) listed by one shell (directories()).
+  // A folder that is open takes its entries at once; the others go to `cache`, and so does
+  // every list read: what a folder held when last seen, shown at once when it is opened.
+  async loadFolders(paths, context) {
     const { on, cwd: root } = context;
-    const entries = await directory(path ? `${root}/${path}` : root, on);
-    if (!this.current(context) || (path && !this.folders.has(path))) return;
+    const lists = await directories(paths.map(p => (p ? `${root}/${p}` : root)), on);
+    if (!this.current(context)) return;
+    paths.forEach((path, i) => {
+      const entries = lists[i];
+      if (entries instanceof Error) {
+        if (!path) throw entries;
+        context.cache.delete(path);
+        if (this.folders.has(path)) { this.folders.delete(path); this.entries.delete(path); } // gone from disk
+        return;
+      }
+      const sorted = entries.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
+      context.cache.set(path, sorted);
+      if (path && !this.folders.has(path)) return;
+      this.place(path, sorted);
+    });
+  }
+
+  // Puts a folder's entries in the tree, within the limits.
+  place(path, entries) {
     const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
-    this.entries.set(path, entries.slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used))).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)));
+    this.entries.set(path, entries.slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used))));
     if (entries.length > PER_FOLDER || used + entries.length > TOTAL) this.limited = true;
+  }
+
+  // herdr-ben: the folders inside the open ones that haven't been read yet, read ahead in
+  // the background (one shell, at most READ_AHEAD), so opening one shows it at once.
+  async readAhead(context) {
+    const want = [];
+    for (const [path, entries] of this.entries) {
+      for (const e of entries) {
+        if (!e.dir) continue;
+        const sub = path ? `${path}/${e.name}` : e.name;
+        if (!this.folders.has(sub) && !context.cache.has(sub)) want.push(sub);
+        if (want.length >= READ_AHEAD) break;
+      }
+      if (want.length >= READ_AHEAD) break;
+    }
+    if (want.length) await this.loadFolders(want, context).catch(() => {});
   }
 
   refresh(cx) {
@@ -144,7 +221,7 @@ export default class Files extends View {
         this.context.watch?.pending?.cancel();
       }
       const saved = this.saved.get(next);
-      this.context = { key: next, cwd, on, dirtyAt: 0 }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
+      this.context = { key: next, cwd, on, dirtyAt: 0, cache: new Map() }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
       this.pending = new Set(); this.marks = {}; this.show(null); this.error = null; this.limited = false;
       this.loading = false;
       if (saved?.file) this.show(saved.file, cx);
@@ -173,10 +250,10 @@ export default class Files extends View {
       try {
         this.watch(cwd, context, cx);
         const dirtyAtListing = context.dirtyAt;
-        for (const path of ["", ...this.folders]) {
-          if (!this.current(context)) return;
-          await this.loadFolder(path, context);
-        }
+        await this.loadFolders(["", ...this.folders], context); // herdr-ben: one shell for all
+        if (!this.current(context)) return;
+        cx.notify(); // the tree now, Git's marks when they come
+        cx.spawn(async cx => { await this.readAhead(context); cx.notify(); });
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
         if (!this.current(context)) return;
         const marks = {};
@@ -209,7 +286,10 @@ export default class Files extends View {
     });
   }
 
+  // herdr-ben: an opened folder shows what it held when last read (read ahead, or before it
+  // was closed) at once, and is read again behind it; then the folders in it are read ahead.
   toggle(path, cx) {
+    const context = this.context;
     if (this.folders.has(path)) {
       for (const folder of [...this.folders]) if (folder === path || folder.startsWith(path + "/")) {
         this.folders.delete(folder);
@@ -217,11 +297,12 @@ export default class Files extends View {
       }
     } else {
       this.folders.add(path);
-      if (!this.entries.has(path) && !this.pending.has(path)) {
-        const context = this.context;
+      const known = context?.cache?.get(path);
+      if (known) this.place(path, known);
+      if (!this.pending.has(path)) {
         this.pending.add(path);
         cx.spawn(async cx => {
-          try { await this.loadFolder(path, context); }
+          try { await this.loadFolders([path], context); cx.notify(); await this.readAhead(context); }
           catch (e) { if (this.current(context)) this.error = String(e); }
           finally { if (this.context === context) this.pending.delete(path); cx.notify(); }
         });
@@ -230,15 +311,37 @@ export default class Files extends View {
     cx.notify();
   }
 
-  show(path, cx) {
-    // herdr-ben: a local markdown file opens in herdr-md instead of the text preview,
-    // in place when the shown tab has exactly one viewer, else in a new split.
-    if (path && cx && !this.on && /\.(md|markdown|mdx)$/i.test(path)) {
-      const file = `${this.root}/${path}`.replace(/\\/g, "/"), tab = focused()?.tab;
-      const viewers = panes().filter(p => p.mod === "herdr-md" && p.tab === tab);
-      if (viewers.length !== 1) return run("pane.split", { direction: "right", mod: "herdr-md", props: { file } });
-      setShared("herdr-md.open", { file });
-      return run("herdr-md.open");
+  // herdr-ben: a file clicked (`clicks`: 1 or 2) opens in the shown tab's file-editor instead
+  // of the text preview: in the tab's editor pane, else one split in to the right of the
+  // focused pane. Asked as file-editor's link handler asks. A single click reuses one temporary
+  // (italic) tab, a double click keeps the file open; Markdown opens rendered. Binaries in
+  // EDITOR_SKIPS keep this panel's own view, and so does the file restored when the panel loads.
+  // herdr-ben: a middle click opens the file in a floating Herdr window of its own: the title
+  // bar `ben-editor-window` over a `file-editor` whose `tab` is the window's key, one window
+  // per file (`file-editor:<machine>:<path>`; the same file again replaces it in place).
+  float(path) {
+    if (!path || EDITOR_SKIPS.test(path)) return;
+    const file = `${this.root}/${path}`.replace(/\\/g, "/"), on = this.on ?? null;
+    const key = `file-editor:${on ?? ""}:${file}`, title = file.slice(file.lastIndexOf("/") + 1);
+    setShared("file-editor.open", { tab: key, path: file, on, at: Date.now(), preview: /\.(md|markdown|mdx)$/i.test(path) });
+    openOverlay({
+      kind: "window", key, width: 880, height: 0.75,
+      layout: { type: "column", children: [
+        { type: "block", size: { px: 30 }, content: { mod: "ben-editor-window", props: { title, path: on ? `${on}:${file}` : file } } },
+        { type: "block", content: { mod: "file-editor", props: { tab: key } } },
+      ] },
+    });
+  }
+
+  show(path, cx, clicks = 0) {
+    const tab = focused()?.tab, here = panes().filter(p => p.tab === tab);
+    const editor = here.find(p => p.mod === "file-editor"), beside = here.find(p => p.focused) ?? here[0];
+    if (path && cx && clicks && tab && (editor || beside) && !EDITOR_SKIPS.test(path)) {
+      const file = `${this.root}/${path}`.replace(/\\/g, "/");
+      setShared("file-editor.open", { tab, path: file, on: this.on ?? null, at: Date.now(),
+        preview: /\.(md|markdown|mdx)$/i.test(path), temporary: clicks < 2 });
+      if (editor) return run("pane.focus", { pane: editor.pane });
+      return run("pane.split", { pane: beside.pane, direction: "right", mod: "file-editor", props: { tab } });
     }
     this.code?.release(); this.code = null; this.file = path; this.fileError = null;
     if (!path || !cx) return;
@@ -264,7 +367,8 @@ export default class Files extends View {
       if (out.length >= TOTAL) break;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[`${this.root}/${path}`];
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
-        .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx))
+        .on_click((e, cx) => entry.dir ? this.toggle(path, cx) : this.show(path, cx, Math.min(2, e?.click_count || 1)))
+        .when(!entry.dir, el => el.on_mouse_down("middle", (_e, cx) => { cx.stop_propagation(); this.float(path); }))
         .child(entry.dir ? svg(`mods/ben-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/ben-files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))

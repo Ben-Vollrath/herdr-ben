@@ -4,7 +4,9 @@
 // the file couldn't be used (error, set by whoever got it).
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import * as herdr from "herdr";
 import { exec, window } from "herdr";
+import { slash } from "./sh.js";
 
 // The system's picker for an image: prints the chosen file, nothing when cancelled.
 const BROWSE = {
@@ -37,14 +39,18 @@ export class FilePick {
   }
 
   tilde(f) {
-    return this.home && f.startsWith(this.home + "/") ? `~${f.slice(this.home.length)}` : f;
+    const h = this.home && slash(this.home);
+    f = slash(f);
+    return h && f.startsWith(h + "/") ? `~${f.slice(h.length)}` : f;
   }
 
+  // herdr-ben: Herdr's own picker (pickFiles) where it has one, the scripts above otherwise.
   browse(cx) {
     const [cmd, args] = BROWSE[window()?.platform] ?? BROWSE.linux;
     cx.spawn(async (cx) => {
-      const r = await exec(cmd, args).catch(() => null);
-      const f = r?.code === 0 ? r.stdout.trim() : "";
+      const f = herdr.pickFiles
+        ? ((await herdr.pickFiles({ prompt: "Use" }).catch(() => null)) ?? [])[0] ?? ""
+        : await exec(cmd, args).then((r) => (r?.code === 0 ? r.stdout.trim() : ""), () => "");
       if (!f) return;
       this.input.set_value(this.tilde(f));
       this.use(cx);

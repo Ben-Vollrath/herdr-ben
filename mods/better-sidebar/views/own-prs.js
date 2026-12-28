@@ -2,11 +2,11 @@
 // icons the sidebar always used), coloured by the most urgent PR, with its number (one PR) or
 // the count (several). Resting on it opens a card listing them all; a click there opens one.
 //
-// Who made which PR: ~/.cache/claude-pr/<terminal>, written by ../plan/pr-hook.sh after each
-// `gh pr create` (lines `s <session>`, `pr <owner>/<repo>#<n>`). A row shows the file's PRs only
-// while the terminal runs one of the file's sessions (Plans knows which session that is), so a
-// terminal id Herdr reuses later never inherits them. The folder's branch plays no part: an
-// unrelated session in a folder that is on a PR's branch shows nothing.
+// Who made which PR: ~/.cache/claude-pr/<session>, written by ../plan/pr-hook.sh after each
+// `gh pr create` (lines `pr <owner>/<repo>#<n>`). A row shows the PRs of the session its terminal
+// runs now (Plans knows which session that is): a /clear (a new session) starts with none,
+// compact and resume keep the id and so the PRs, and a terminal id Herdr reuses inherits none.
+// The folder's branch plays no part: an unrelated session in a folder on a PR's branch shows nothing.
 // The folder is watched; the PRs themselves are read with `gh pr view` (PRStatusObserver).
 import { div } from "gpui-kit";
 import { v_flex, h_flex, HoverCard } from "gpui-base";
@@ -14,7 +14,6 @@ import { agents, home, readTextFile, checking } from "herdr";
 import { TEXT, Icon } from "./ui.js";
 import { prAppearance, byUrgency, ownKey } from "../git/pr-status.js";
 
-const ADDRESS = /^[A-Za-z0-9_-]+$/;
 const SESSION = /^[A-Za-z0-9_-]+$/;
 const PR_LINE = /^pr ([\w.-]+\/[\w.-]+)#([1-9][0-9]*)$/;
 const CARD_W = 340;
@@ -24,8 +23,8 @@ export class OwnPRs {
   constructor(plans, observer) {
     this.plans = plans;
     this.observer = observer;
-    this.files = new Map(); // terminal address -> { sessions: Set, prs: [{repository, number}] }
-    this.asked = new Set(); // addresses whose file was read (or is being read)
+    this.files = new Map(); // session id -> [{repository, number}]
+    this.asked = new Set(); // sessions whose file was read (or is being read)
   }
 
   load(cx) {
@@ -39,24 +38,22 @@ export class OwnPRs {
     const all = paths === null || paths.some((p) => p === this.dir || p === `${this.dir}/`);
     const which = all
       ? [...this.asked]
-      : paths.map((p) => p.slice(this.dir.length + 1)).filter((a) => ADDRESS.test(a));
-    for (const a of which) this.read(a);
+      : paths.map((p) => p.slice(this.dir.length + 1)).filter((s) => this.asked.has(s));
+    for (const s of which) this.read(s);
   }
 
-  async read(address) {
-    this.asked.add(address);
-    const text = await readTextFile(`${this.dir}/${address}`).catch(() => null);
-    const sessions = new Set();
+  async read(session) {
+    this.asked.add(session);
+    const text = await readTextFile(`${this.dir}/${session}`).catch(() => null);
     const prs = new Map();
     for (const line of String(text ?? "").split(/\r?\n/)) {
-      if (line.startsWith("s ") && SESSION.test(line.slice(2))) sessions.add(line.slice(2));
       const m = PR_LINE.exec(line);
       if (m) prs.set(ownKey(m[1], m[2]), { repository: m[1], number: Number(m[2]) });
     }
-    const next = { sessions, prs: [...prs.values()] };
-    const was = this.files.get(address);
-    if (was && JSON.stringify([[...was.sessions], was.prs]) === JSON.stringify([[...sessions], next.prs])) return;
-    this.files.set(address, next);
+    const next = [...prs.values()];
+    const was = this.files.get(session);
+    if (was && JSON.stringify(was) === JSON.stringify(next)) return;
+    this.files.set(session, next);
     try {
       this.cx?.notify();
     } catch {
@@ -66,22 +63,20 @@ export class OwnPRs {
 
   // The PRs a local agent's session created ([] when none, or not known yet: then asked).
   for(a) {
-    const address = a?.address;
-    if (!this.dir || !address || !ADDRESS.test(address)) return [];
-    if (!this.asked.has(address)) {
-      this.read(address);
+    if (!this.dir || !a?.address) return [];
+    const s = this.plans.session(a.address);
+    if (!s || !SESSION.test(s)) return [];
+    if (!this.asked.has(s)) {
+      this.read(s);
       return [];
     }
-    const f = this.files.get(address);
-    if (!f?.prs.length) return [];
-    const s = this.plans.session(address);
-    return s && f.sessions.has(s) ? f.prs : [];
+    return this.files.get(s) ?? [];
   }
 
   // Every live agent's PRs are kept read (cheap: nothing is due most of the time).
   refresh(cx) {
     if (!this.dir) return;
-    const list = agents().flatMap((a) => (this.asked.has(a.address) ? this.for(a) : []));
+    const list = agents().flatMap((a) => this.for(a));
     this.observer.refreshOwned(list, cx);
   }
 

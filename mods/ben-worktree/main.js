@@ -6,10 +6,14 @@
 // lives outside the space's tabs and ends only after its parent), and when git
 // unregisters the worktree but can't delete a file still held open (Windows:
 // "Directory not empty"), the leftovers are deleted again for up to 15 s.
+// The removal itself runs in the background (jobs.js): the dialog closes once the space is
+// closed, and the status row shows its progress. With props { base: "remote" } (better-sidebar's
+// quick access) a new branch starts from the remote's default branch, fetched first.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
 import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile } from "herdr";
+import { Jobs, git, wipe, handOff } from "./jobs.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s, all = panes()) {
@@ -85,20 +89,6 @@ function family(roots) {
   return out;
 }
 
-// herdr-ben: deletes a folder git left behind; ok once it is gone.
-async function wipe(path, on) {
-  const r = /^[A-Za-z]:\//.test(path)
-    ? await exec("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
-        `$p = '${path.replace(/'/g, "''")}'; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop }`], { on })
-    : await exec("rm", ["-rf", "--", path], { on });
-  return r.code === 0 ? "" : (r.stderr || r.stdout || "").trim() || "delete failed";
-}
-
-async function git(cwd, args, on, timeout) {
-  const r = await exec("git", args, { cwd, on, ...(timeout === undefined ? {} : { timeout }) });
-  return { ok: r.code === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? r.stdout ?? "").trim() };
-}
-
 // The submodule repos git keeps for a checkout (nested ones too, checked out
 // or not): { name, dir, pinned }. `config` is the args that read its
 // .gitmodules; `pinned` is the commit its parent records ("" if none).
@@ -149,6 +139,8 @@ async function repoOf(folder, on) {
 
 export default class Worktree extends View {
   init(_props, cx) {
+    // herdr-ben: the status-row block that runs removals in the background.
+    if (props()?.view === "jobs") { this.jobs = new Jobs(cx); return; }
     this.on = this.space()?.machine;
     this.userHome = this.on ? null : home();
     this.opening = props()?.action === "open";
@@ -205,6 +197,7 @@ export default class Worktree extends View {
   }
 
   close() {
+    if (this.jobs) return this.jobs.close();
     closeOverlay(props().overlay);
   }
 
@@ -231,13 +224,31 @@ export default class Worktree extends View {
     if (!branch) return "Type a branch name.";
     const path = `${this.root}/${this.repo.name}/${slug(branch)}`;
     const exists = (await git(this.repo.main, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], this.on)).ok;
-    const add = exists ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, "HEAD"];
+    // herdr-ben: --no-track, so a branch from origin/main doesn't push to main.
+    const add = exists ? ["worktree", "add", path, branch] : ["worktree", "add", "--no-track", "-b", branch, path, await this.base()];
     const r = await git(this.repo.top, add, this.on, 600_000);
     if (!r.ok) return r.err || "git worktree add failed.";
     const p = props();
     // Leave spaces unnamed so they follow the checkout folder and nest under the repo.
     run("space.new", { folder: path, machine: this.on ?? "", tab: p.tab, argv: p.argv });
     return "";
+  }
+
+  // herdr-ben: where a new branch starts. HEAD of this checkout, or with props.base "remote"
+  // the remote's default branch (origin/HEAD, else main/master), fetched first. Offline it
+  // uses what was fetched last; without a remote, HEAD.
+  async base() {
+    if (props()?.base !== "remote") return "HEAD";
+    const at = this.repo.main;
+    const has = async (ref) => (await git(at, ["show-ref", "--verify", "--quiet", ref], this.on)).ok;
+    if (!(await git(at, ["remote", "get-url", "origin"], this.on)).ok) return "HEAD";
+    const head = await git(at, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], this.on);
+    let name = head.ok && head.out.startsWith("origin/") ? head.out.slice(7) : "";
+    if (!name) name = (await has("refs/remotes/origin/main")) || !(await has("refs/remotes/origin/master")) ? "main" : "master";
+    this.step = `fetching origin/${name}…`;
+    await git(at, ["fetch", "--quiet", "origin", name], this.on, 120_000);
+    this.step = "";
+    return (await has(`refs/remotes/origin/${name}`)) ? `origin/${name}` : "HEAD";
   }
 
   shown() {
@@ -289,13 +300,15 @@ export default class Worktree extends View {
       run("terminal.kill", { terminal: t.address });
     }
     if (s?.id) run("space.close", { id: s.id, confirmed: true });
+    const force = this.dirty || mods.length > 0;
+    // herdr-ben: the rest runs in the status row's jobs block; the dialog closes now.
+    if (handOff({ name: s?.name || this.repo.top.split("/").pop(), main: this.repo.main, top: this.repo.top, force, on: this.on ?? null, terminals: [...this.closingTerminals] })) return "";
     // Closing the space queues the kills. Wait for its programs to stop writing.
     const deadline = Date.now() + 10_000;
     while (this.closingTerminals?.size && terminals().some((t) => t.state === "live" && this.closingTerminals.has(t.address))) {
       if (Date.now() >= deadline) return "The space's terminals haven't stopped yet. Press Enter to check again.";
       await cx.sleep(50);
     }
-    const force = this.dirty || mods.length > 0;
     const r = await git(this.repo.main, ["worktree", "remove", ...(force ? ["--force"] : []), this.repo.top], this.on, 600_000);
     if (r.ok) return "";
     // herdr-ben: git unregisters the worktree even when deleting its folder
@@ -392,6 +405,7 @@ export default class Worktree extends View {
   }
 
   render(cx) {
+    if (this.jobs) return this.jobs.render();
     const t = theme();
     if (this.opening) return this.renderOpen(t);
     const remove = props()?.action === "remove";
@@ -444,7 +458,7 @@ export default class Worktree extends View {
           .text_color(t.dim)
           .gap(6)
           .when(this.busy, (el) => el.child(div().frames(["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], 90)))
-          .child(this.busy ? "working…" : blocked ? "esc close" : remove ? "↵ remove · esc cancel" : "↵ create · esc cancel"),
+          .child(this.busy ? this.step || "working…" : blocked ? "esc close" : remove ? "↵ remove · esc cancel" : "↵ create · esc cancel"),
       );
   }
 }

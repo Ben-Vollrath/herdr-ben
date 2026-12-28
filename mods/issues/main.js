@@ -20,6 +20,7 @@ const CLOSED = 100;               // and the most recently closed ones
 const SYNC = 30000;               // how often the changes since the last sync are fetched
 const RESYNC = 6 * 3600 * 1000;   // a full fetch now and then catches what search misses (deleted, transferred)
 const MENTIONS = 8;
+const STUCK = 45000;              // herdr-ben: a sync step this long without an answer is given up (exec times out at 30 s)
 const VERSION = 2;                // a cache from another version starts with a full fetch
 const folder = () => `${appHome()}/data/issues`;
 const file = (repo) => `${folder()}/repo-${repo.replace("/", "__")}.json`;
@@ -220,24 +221,45 @@ export default class Issues extends View {
       this.ctx = context; this.error = null;
       this.pick(cwd ? this.repos[JSON.stringify([cwd, on])] : null, space, on);
     }
-    if (this.syncing) { this.again = true; this.againForce ||= force; return; }
-    this.syncing = true;
+    // herdr-ben: a sync whose call never came back (a cancelled task's promise stays
+    // pending for ever; on Windows an exec can hang) kept `syncing` set, so every later
+    // refresh only queued itself: the panel said "Checking…" until the app restarted.
+    // Now such a run is given up and a new one starts; the step it hung on is kept
+    // in localStorage `stuck` (the app's data/issues/store.json).
+    if (this.syncing) {
+      if (Date.now() - this.stepAt < STUCK) { this.again = true; this.againForce ||= force; return; }
+      const stuck = { step: this.step, at: new Date(this.stepAt).toISOString(), context: this.syncCtx };
+      try { localStorage.setItem("stuck", JSON.stringify(stuck)); } catch { /* only a note */ }
+      console.log(`issues: gave up a sync stuck on ${stuck.step} since ${stuck.at}`);
+      this.again = false; force ||= this.againForce; this.againForce = false;
+    }
+    const run = (this.run = (this.run ?? 0) + 1), live = () => this.run === run;
+    const step = (name) => { if (live()) { this.step = name; this.stepAt = Date.now(); } };
+    this.syncing = true; this.syncCtx = context; step("gh repo view");
     cx.spawn(async (cx) => {
       try {
         const found = cwd ? await this.repoFor(cwd, on, force) : null;
-        if (this.context() !== context) return;
+        if (!live() || this.context() !== context) return;
         this.pick(found, space, on);
         const repo = this.repo;
         if (!repo) return;
+        step("reading the cache");
         const store = await this.store(repo);
+        if (!live()) return;
         cx.notify();
+        step("gh api user");
         this.me = await this.login(this.repoOn);
+        if (!live()) return;
+        step("gh issue list");
         if (await this.pull(repo, store, this.repoOn)) cx.notify();
-        if (this.context() === context) this.error = null;
-      } catch (e) { if (this.context() === context) this.error = String(e?.message ?? e); }
+        if (live() && this.context() === context) this.error = null;
+      } catch (e) { if (live() && this.context() === context) this.error = String(e?.message ?? e); }
       finally {
-        this.syncing = false; cx.notify();
-        if (this.again) { const force = this.againForce; this.again = this.againForce = false; this.refresh(cx, force); }
+        // A run given up meanwhile leaves the flags to the one that replaced it.
+        if (live()) {
+          this.syncing = false; cx.notify();
+          if (this.again) { const force = this.againForce; this.again = this.againForce = false; this.refresh(cx, force); }
+        }
       }
     });
   }

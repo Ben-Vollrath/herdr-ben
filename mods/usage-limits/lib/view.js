@@ -2,7 +2,8 @@ import { timeLeft, level, pace, ago, tokens } from "./format.js";
 import { isShown, inPanel, isFolded, spendOnBar, effectivePrefs } from "./prefs.js";
 import { PROVIDERS } from "../providers/index.js";
 
-const STALE_AFTER_S = 15 * 60;
+// herdr-ben: fetched every 15 minutes, so dimmed after two missed fetches (upstream: 15 min).
+const STALE_AFTER_S = 35 * 60;
 const NO_READING = "—";
 const FAILED_MARK = "!";
 const LOADING_MARK = "…";

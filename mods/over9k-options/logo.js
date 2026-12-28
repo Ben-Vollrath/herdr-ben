@@ -5,7 +5,8 @@
 // Saved as logo: { light, dark }, each { path, aspect, layers? } (paths from
 // Herdr's home). over9k-footer draws it the same way (logoView there too).
 import { div, svg, image } from "gpui-kit";
-import { appHome, exec, readTextFile, writeTextFile } from "herdr";
+import { appHome, readTextFile, writeTextFile } from "herdr";
+import { sh, slash } from "./sh.js";
 
 export const LOGO_DIR = "over9k-logo";
 const LOGO_H = 20, LOGO_W = 110, TYPES = ["svg", "png", "jpg", "jpeg"];
@@ -99,7 +100,8 @@ export async function makeLogo(slot, file) {
   const ext = (file.match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toLowerCase();
   if (!TYPES.includes(ext)) return { error: "Pick an SVG, PNG or JPEG." };
   const stem = `${LOGO_DIR}/${slot}-${Date.now()}`, path = `${stem}.${ext}`, abs = `${root()}/${path}`;
-  const r = await exec("sh", ["-c", COPY, "sh", file, abs]).catch((e) => ({ code: 1, stdout: String(e) }));
+  // herdr-ben: through sh.js (Git's sh on Windows), the picked C:\… path with forward slashes.
+  const r = await sh(COPY, [slash(file), abs]).catch((e) => ({ code: 1, stdout: String(e) }));
   if (r?.code !== 0) return { error: (r?.stdout || r?.stderr || "").trim() || "Couldn't copy it." };
   if (ext !== "svg") {
     const m = r.stdout.match(/(\d+)\s*x\s*(\d+)/);
@@ -122,5 +124,5 @@ export async function makeLogo(slot, file) {
 // A logo's copies, gone (Remove, or a new one in its slot).
 export function dropLogo(logo) {
   const files = [logo?.path, ...(logo?.layers ?? []).map((l) => l.path)].filter(Boolean).map((p) => `${root()}/${p}`);
-  if (files.length) exec("sh", ["-c", 'rm -f "$@"', "sh", ...files]).catch(() => null);
+  if (files.length) sh('rm -f "$@"', files).catch(() => null);
 }

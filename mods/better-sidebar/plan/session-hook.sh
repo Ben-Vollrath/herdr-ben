@@ -21,12 +21,4 @@ s=$(printf '%s' "$in" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Z
 d="$HOME/.cache/claude-plan"
 mkdir -p "$d" "$HOME/.claude/tasks" "$HOME/.cache/claude-pr" 2>/dev/null
 printf '{"session":"%s","at":%s}\n' "$s" "$(date +%s)" > "$d/$t.json.$$" && mv -f "$d/$t.json.$$" "$d/$t.json"
-# The PRs this terminal's sessions created (pr-hook.sh) stay on its row after compact or
-# resume: the conversation goes on, so the session joins them. /clear starts a new
-# conversation, and a fresh start may be another one (Herdr reuses terminal ids): no PRs.
-f="$HOME/.cache/claude-pr/$t"
-src=$(printf '%s' "$in" | sed -n 's/.*"source"[[:space:]]*:[[:space:]]*"\([a-z]*\)".*/\1/p')
-case "$src" in
-  compact|resume) [ -f "$f" ] && { grep -qxF "s $s" "$f" || printf 's %s\n' "$s" >> "$f"; } ;;
-esac
 exit 0

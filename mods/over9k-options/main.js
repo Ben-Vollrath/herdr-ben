@@ -16,6 +16,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { FilePick } from "./file-pick.js";
 import { makeLogo, dropLogo, logoView } from "./logo.js";
 import { helpTopics } from "./help.js";
+import { sh } from "./sh.js";
 import { props, closeOverlay, theme, shared, setShared, home, appHome, exec, readTextFile, notify, layout } from "herdr";
 
 export const DEFAULTS = { claudeStatus: false, askIdle: false, translucent: false, logo: null };
@@ -23,13 +24,8 @@ export const DEFAULTS = { claudeStatus: false, askIdle: false, translucent: fals
 const MODS = () => `${appHome().replace(/\\/g, "/")}/mods`;
 // What the Session footer switch sets up outside Herdr: setup.sh, next to this file.
 const SETUP = () => `${MODS()}/over9k-options/setup.sh`;
-// Windows: Herdr's exec can't find "sh" (Git's isn't on the Windows PATH), so the
-// switch did nothing there. Run Git's sh by its path, with HOME from Herdr's home().
-const WIN = /^[A-Za-z]:/.test(home());
-const GIT_SH = "C:/Program Files/Git/bin/sh.exe";
-const sh = (args) => (WIN
-  ? exec(GIT_SH, ["-c", `HOME="$(cygpath -u '${home().replace(/\\/g, "/").replace(/'/g, `'\\''`)}')"; export HOME; exec sh "$@"`, "sh", ...args])
-  : exec("sh", args));
+// Run through sh.js (Git's sh on Windows, where Herdr's exec can't find "sh").
+const runSetup = (args) => sh('exec sh "$@"', args);
 // Options' pages (the navigator on the left).
 const PAGES = [["claude", "Session footer"], ["closing", "Closing"], ["look", "Look"], ["logo", "Logo"]];
 // Over9k on GitHub, where the title bar's Star on GitHub goes.
@@ -74,7 +70,7 @@ export default class SidebarOptions extends View {
   set(key, value) {
     setShared("sidebar.options", { ...DEFAULTS, ...(shared("sidebar.options") ?? {}), [key]: value });
     if (key !== "claudeStatus") return;
-    sh([SETUP(), "status", value ? "on" : "off", MODS()]).then((r) => {
+    runSetup([SETUP(), "status", value ? "on" : "off", MODS()]).then((r) => {
       if (r?.code === 4) notify({ title: "Over9k needs jq", body: "Install jq (jqlang.org) for this switch, then try again.", level: "warning" });
       this.readClaude();
     }).catch(() => null);

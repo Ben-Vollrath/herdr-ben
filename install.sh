@@ -19,7 +19,7 @@ done
 
 # Mods: the app folder ends up with exactly the repo's files, plus the files the
 # app writes itself (jsconfig.json, *.d.ts) and what mods build there at runtime
-# (.cache/, node_modules/ — herdr-md's renderers are ~400 MB), which are left alone.
+# (.cache/, node_modules/), which are left alone.
 for d in "$repo"/mods/*/; do
   [ -d "$d" ] || continue
   name=$(basename "$d")
@@ -61,15 +61,6 @@ if [ -f "$home/mods/better-alerts/windows/open.vbs" ] && command -v cygpath >/de
     New-ItemProperty -Path $k -Name "URL Protocol" -Value "" -Force | Out-Null
     Set-Item -Path "$k\shell\open\command" -Value ("wscript.exe //B //Nologo `"" + $env:HERDR_ALERTS_VBS + "`" `"%1`"")' \
     && echo "registered: herdr-alerts: link handler"
-fi
-
-# herdr-md's CLI `mdh` (a Python script in the mod) on the PATH: a launcher for Git
-# bash and one for PowerShell/cmd in ~/.local/bin (no symlinks on Windows).
-if [ -f "$home/mods/herdr-md/mdh" ]; then
-  bin="$HOME/.local/bin"; mkdir -p "$bin"
-  printf '#!/bin/sh\nexec python "%s/mods/herdr-md/mdh" "$@"\n' "$home" > "$bin/mdh"
-  command -v cygpath >/dev/null 2>&1 && printf '@python "%s\\mods\\herdr-md\\mdh" %%*\r\n' "$(cygpath -w "$home")" > "$bin/mdh.cmd"
-  echo "launchers: ~/.local/bin/mdh, mdh.cmd"
 fi
 
 # Check every mod of this repo once loaded, then any layout/keys errors.

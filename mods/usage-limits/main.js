@@ -1,7 +1,5 @@
 import { View } from "gpui-kit";
-import { focused, theme, props, shared, setShared, watchFolder } from "herdr";
-import { readSaved, savedDir, savedReport } from "./io/saved.js";
-import { nextState } from "./lib/state.js";
+import { focused, theme, props, shared, setShared } from "herdr";
 import { activeAccountId, claudeConfigDirs, marksActiveAccount, providersFor } from "./providers/index.js";
 import { KEY_PREFS, KEY_REFRESH, KEY_STATE, nowS, refreshCooling, states, viewActions } from "./actions.js";
 import { runProviderHelper, readTerminalSession } from "./io/helpers.js";
@@ -13,13 +11,11 @@ import { statusBar } from "./ui/bar.js";
 import { limitsPanel } from "./ui/panel.js";
 import { settingsPanel } from "./ui/settings.js";
 
-const FETCH_EVERY_S = 5 * 60;
+// herdr-ben: every 15 minutes (upstream: 5), plus at start and on ↻.
+const FETCH_EVERY_S = 15 * 60;
 const NOT_INSTALLED_FETCH_EVERY_S = 60 * 60;
 const TICK_MS = 60 * 1000;
 const BAR_PADDING_W = 24;
-// herdr-ben: the session is read on focus changes and Claude events, at most this often.
-const SESSION_EVERY_MS = 10 * 1000;
-const isLineClaude = (p) => p.id === "claude" && p.configDir == null;
 
 const sessionWanted = (prefs) => inPanel(prefs, "session") || prefs.sessionOnBar.length > 0;
 
@@ -40,43 +36,8 @@ export default class UsageLimits extends View {
     this.act = viewActions(this);
     this.sessionWas = sessionWanted(this.prefs());
     this.seenRefresh = shared(KEY_REFRESH) ?? 0;
-    // herdr-ben: with one Claude account, its limits come from the status line's file
-    // (watched); `claude` is asked only at start and on ↻. Without the file (status line
-    // off), `live` turns false and it's asked every 5 minutes as upstream does.
-    this.line = { live: this.providers.some(isLineClaude), at: null, soon: false };
     this.tick(cx, true);
-    if (this.line.live) this.watchLine(cx);
     cx.timer.every(TICK_MS, (next) => this.tick(next, false));
-  }
-
-  watchLine(cx) {
-    cx.spawn(async (later) => {
-      for (;;) {
-        await this.applyLine(later);
-        try { await watchFolder(savedDir()); } catch { this.line.live = false; return; }
-      }
-    });
-  }
-
-  async applyLine(cx) {
-    const saved = await readSaved();
-    this.line.live = Boolean(saved);
-    if (!saved || saved.at === this.line.at) return;
-    this.line.at = saved.at;
-    const prev = states().claude ?? NEVER_FETCHED;
-    if (!(prev.lastGood && saved.at <= prev.lastGood.observedAt)) {
-      const report = savedReport(saved, prev.lastGood, nowS());
-      if (report) setShared(KEY_STATE, { ...states(), claude: nextState(prev, report, true) });
-    }
-    this.readSessionSoon(cx);
-    cx.notify();
-  }
-
-  readSessionSoon(cx) {
-    if (this.line.soon) return;
-    this.line.soon = true;
-    const wait = Math.max(0, SESSION_EVERY_MS - (Date.now() - this.sessionReadAtMs));
-    cx.timer.after(wait, (next) => { this.line.soon = false; this.readSession(next); next.notify(); });
   }
 
   prefs() {
@@ -88,11 +49,10 @@ export default class UsageLimits extends View {
     const prefs = this.prefs();
     for (const p of this.providers) {
       if (!wanted(prefs, p, st, this.providers)) continue;
-      if (!force && this.line.live && isLineClaude(p)) continue;
       const every = st[p.id]?.installed === false ? NOT_INSTALLED_FETCH_EVERY_S : FETCH_EVERY_S;
       if (force || nowS() - (this.lastFetchAtS[p.id] ?? 0) >= every) this.fetch(p, cx);
     }
-    if (force || !this.line.live) this.readSession(cx);
+    this.readSession(cx);
     cx.notify();
   }
 

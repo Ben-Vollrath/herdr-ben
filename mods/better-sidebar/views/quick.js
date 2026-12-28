@@ -1,7 +1,7 @@
 // herdr-ben: Quick access, at the bottom of the lists view: my most-used spaces. A click
 // starts a new Claude Code session in the space's main checkout and shows it; a right-click
-// starts one in a new git worktree (Herdr's worktree mod: a new branch from the main
-// checkout, its own space nested under the repo's, Claude as its first tab). A space is added or removed
+// starts one in a new git worktree (ben-worktree: a new branch from the remote's main branch,
+// fetched first, its own space nested under the repo's, Claude as its first tab). A space is added or removed
 // with the star on its row (while hovered); a chip's x removes it too. Kept by folder
 // (and machine), so a closed space opens again for its folder, with Claude in it.
 import { div, image, svg } from "gpui-kit";
@@ -89,15 +89,15 @@ export class Quick {
 
   // avatarOf(space, color?): the spaces view's avatar, the same as on its rows; a closed space
   // in the colour it had (grey if it never had one here).
-  // A new branch claude/<date-time> and its worktree, made at once by Herdr's worktree mod
-  // (from the main checkout's HEAD), opened as a space with Claude Code in it.
+  // A new branch claude/<date-time> and its worktree, made at once by ben-worktree (from
+  // origin/main, fetched first: `base: "remote"`), opened as a space with Claude Code in it.
   openWorktree(item, now = new Date()) {
     const c = this.claude ?? CLAUDE;
     const there = spaces().find((s) => same(item, s));
     const two = (n) => String(n).padStart(2, "0");
     const branch = `claude/${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`;
     const where = there ? { space: there.id } : { folder: item.folder, machine: item.machine ?? null };
-    openOverlay({ mod: "ben-worktree", kind: "dialog", width: 460, height: 280, props: { ...where, branch, tab: c.name, argv: c.run } });
+    openOverlay({ mod: "ben-worktree", kind: "dialog", width: 460, height: 280, props: { ...where, branch, base: "remote", tab: c.name, argv: c.run } });
   }
 
   render(t, avatarOf) {
@@ -123,7 +123,7 @@ export class Quick {
         .border_color(t.border)
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
-        .tooltip(`${name}: click for Claude Code on main${there ? "" : " (opens the space)"}, right-click for Claude Code in a new worktree`)
+        .tooltip(`${name}: click for Claude Code on main${there ? "" : " (opens the space)"}, right-click for Claude Code in a new worktree from origin/main`)
         .on_hover((on, cx) => {
           if (on) this.hovered = i;
           else if (this.hovered === i) this.hovered = null;
